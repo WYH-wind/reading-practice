@@ -1,0 +1,13 @@
+{
+  "identifier": "default",
+  "description": "主窗口能力：SQL 插件读写、对话框（备份选择路径）",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "sql:allow-load",
+    "sql:allow-close",
+    "sql:allow-execute",
+    "sql:allow-select",
+    "dialog:default"
+  ]
+}
