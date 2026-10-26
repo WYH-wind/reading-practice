@@ -798,10 +798,36 @@ export default function ReaderPage({
 
   return (
     <div className="main-inner">
-      <div className="reader-head">
+      <div className="reader-topbar">
         <button className="btn btn-ghost" onClick={onBack}>
           ← 返回
         </button>
+        <span className="spacer" />
+        {!editing && (
+          <>
+            <span className="seg" role="tablist" aria-label="阅读模式">
+              <button className={mode === "study" ? "active" : ""} onClick={() => setMode("study")}>
+                📖 学习
+              </button>
+              <button className={mode === "view" ? "active" : ""} onClick={() => setMode("view")}>
+                🗂 查看
+              </button>
+            </span>
+            <button className="btn" onClick={toggleLearned}>
+              {article.status === "learned" ? "取消已学" : "标记已学"}
+            </button>
+            {anchoredNotes.length > 0 && (
+              <button className="btn" onClick={exportNotesMd} title="本文笔记导出 Markdown">
+                导出笔记
+              </button>
+            )}
+          </>
+        )}
+        <button className="btn btn-primary" onClick={editing ? () => setEditing(false) : startEdit}>
+          {editing ? "退出编辑" : "✏️ 编辑"}
+        </button>
+      </div>
+      <div className="reader-head">
         <div className="reader-info">
           <h2 className="reader-title">{article.title}</h2>
           {article.subtitle && <div className="reader-subtitle">{article.subtitle}</div>}
@@ -811,31 +837,6 @@ export default function ReaderPage({
             <span>{article.wordCount.toLocaleString()} 词</span>
             {anchoredNotes.length > 0 && <span>{anchoredNotes.length} 条笔记</span>}
           </div>
-        </div>
-        <div className="reader-head-actions">
-          {!editing && (
-            <>
-              <span className="seg" role="tablist" aria-label="阅读模式">
-                <button className={mode === "study" ? "active" : ""} onClick={() => setMode("study")}>
-                  📖 学习
-                </button>
-                <button className={mode === "view" ? "active" : ""} onClick={() => setMode("view")}>
-                  🗂 查看
-                </button>
-              </span>
-              <button className="btn" onClick={toggleLearned}>
-                {article.status === "learned" ? "取消已学" : "标记已学"}
-              </button>
-              {anchoredNotes.length > 0 && (
-                <button className="btn" onClick={exportNotesMd} title="本文笔记导出 Markdown">
-                  导出笔记
-                </button>
-              )}
-            </>
-          )}
-          <button className="btn btn-primary" onClick={editing ? () => setEditing(false) : startEdit}>
-            {editing ? "退出编辑" : "✏️ 编辑"}
-          </button>
         </div>
       </div>
       {error && <p className="form-error">{error}</p>}

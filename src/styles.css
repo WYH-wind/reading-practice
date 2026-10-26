@@ -176,8 +176,14 @@ body {
 .btn-danger:hover { background: #a83f36; }
 
 /* ---- 阅读页 ---- */
-.reader-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 22px; }
-.reader-info { flex: 1; min-width: 0; }
+/* v1.4.1：顶栏（返回 + 操作按钮）与标题区分离，长标题不再挤压按钮 */
+.reader-topbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.reader-topbar .spacer { flex: 1; }
+.reader-head { margin-bottom: 22px; }
+.reader-info { min-width: 0; }
 .reader-title { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0; }
 .reader-subtitle { font-family: var(--serif); font-size: 15px; color: var(--ink2); margin-top: 5px; }
 .reader-meta {
@@ -254,7 +260,6 @@ body {
 /* 学习模式正文在限宽容器内居中（设计方案 5.5），与网页端/桌面端观感一致 */
 .reader-cols { display: flex; gap: 28px; align-items: flex-start; }
 .reader-cols.mode-study { justify-content: center; }
-.reader-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 
 /* 左侧段落锚点栏（v1.3，设计方案 4.3 锚点） */
 .para-rail {
