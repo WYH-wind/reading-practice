@@ -488,18 +488,22 @@ export default function ReaderPage({
 
   function handleBodyClick(e: React.MouseEvent) {
     const t = (e.target as Element).closest?.("[data-note]");
-    if (t) {
-      const note = notes.find((n) => n.id === t.getAttribute("data-note"));
-      if (!note || note.style === "highlight") return;
-      if (mode === "view") linkToNote(note.id, false);
-      cancelClose();
-      setCard({ noteId: note.id, rect: t.getBoundingClientRect(), pinned: true });
-      return;
-    }
+    if (!t) return; // 单击正文不查词（防误触，v1.4.1：查词改为双击）
+    const note = notes.find((n) => n.id === t.getAttribute("data-note"));
+    if (!note || note.style === "highlight") return;
+    if (mode === "view") linkToNote(note.id, false);
+    cancelClose();
+    setCard({ noteId: note.id, rect: t.getBoundingClientRect(), pinned: true });
+  }
+
+  /** 双击查词（v1.4.1，防单击误触）：双击选中的单词不保留选区，避免与划选工具条叠加 */
+  function handleBodyDoubleClick(e: React.MouseEvent) {
+    const t = (e.target as Element).closest?.("[data-note]");
+    if (t) return; // 标注保持单击卡片交互
     openDictForWord(e);
   }
 
-  /** 点词释义（设计方案 11.2）：单击非标注英文单词 → 本地词典浮层 */
+  /** 双击/工具条发起的本地词典查询（设计方案 11.2） */
   function openDictForWord(e: React.MouseEvent) {
     if (editing || reanchor) return;
     const hit = wordAtPoint(e.clientX, e.clientY);
@@ -515,6 +519,7 @@ export default function ReaderPage({
     const word = paraText.slice(start, end);
     setSel(null);
     setCard(null);
+    window.getSelection()?.removeAllRanges();
     void ensureDict().then(() => {
       setDict({
         rect: hit.rect,
@@ -907,6 +912,7 @@ export default function ReaderPage({
               onMouseOver={handleBodyOver}
               onMouseOut={handleBodyOut}
               onClick={handleBodyClick}
+              onDoubleClick={handleBodyDoubleClick}
             >
               {blocks.map((b, i) => renderBlock(b, i))}
             </div>
@@ -966,8 +972,8 @@ export default function ReaderPage({
       )}
       <p className="reader-tip">
         {mode === "study"
-          ? "单击单词即出词典释义（🔊 可发音）；选中任意文字：🔍 释义 · ✏️ 写笔记 · 🖍 高亮；左侧段落锚点可快速跳转。"
-          : "查看模式：单击单词仍可查词典；hover 列表项或正文标注互相定位，点击列表项跳转闪烁。"}
+          ? "双击单词查词典（🔊 发音 · 一键收录）；划选文字：🔍 释义 · ✏️ 写笔记 · 🖍 高亮；左侧段落锚点可快速跳转。"
+          : "查看模式：双击单词仍可查词典；hover 列表项或正文标注互相定位，点击列表项跳转闪烁。"}
       </p>
 
       {sel && !composer && mode === "study" && !reanchor && (
