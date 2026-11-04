@@ -89,5 +89,21 @@ check("数字不连续回退", r.join("") === "12", r);
 // 13. 空数组
 check("空文本数组", paraLabels([]).length === 0);
 
+// 14. 带括号标号（用户文章实际格式：（A）（B）…）
+r = paraLabels([
+  "（A）For the casual viewer, the exhibition of landscapes...",
+  "（B）But this landmark exhibition gives rise to some questions.",
+  "（C）Because of colonial history, the choices are contested.",
+]);
+check("全角括号标号", r.join("") === "ABC", r);
+r = paraLabels([
+  "(A) For the casual viewer.", "(B) But this landmark.", "(C) Because of history.",
+]);
+check("半角括号标号", r.join("") === "ABC", r);
+r = paraLabels(["A. First", "B) Second", "C、Third"]);
+check("混合分隔形态", r.join("") === "ABC", r);
+r = paraLabels(["(1) one", "(2) two", "(3) three"]);
+check("括号数字标号", r.join("") === "123", r);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

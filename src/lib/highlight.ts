@@ -88,7 +88,8 @@ export function makeRareChecker(lookup: (w: string) => { freq: number } | null):
 /**
  * 段落序号列（v1.5.1）：跟随文章自带标号——
  * 全部段落以连续字母 A,B,C… 开头 → 用字母；全部以连续数字 1,2,3… 开头 → 用数字；
- * 否则回退 1..n。逐段判定 + 全篇连续性校验，避免把 "A wise man…" 这类普通句首误判为标号。
+ * 否则回退 1..n。标号形态兼容：裸字母 "A "、"A."、"(A)"、"（A）"、"(1)"、"1、" 等；
+ * 逐段判定 + 全篇连续性校验，避免把 "A wise man…" 这类普通句首误判为标号。
  */
 export function paraLabels(texts: string[]): string[] {
   const n = texts.length;
@@ -96,10 +97,23 @@ export function paraLabels(texts: string[]): string[] {
   const fallback = () => Array.from({ length: n }, (_, i) => String(i + 1));
   const cand = texts.map((t) => {
     const s = t.trim();
-    let m = /^([A-Za-z])(?=[\s.、)．:：,，])/.exec(s);
-    if (m) return { kind: "letter" as const, value: m[1].toUpperCase() };
-    m = /^(\d{1,2})(?=[\s.、)．:：,，])/.exec(s);
-    if (m) return { kind: "number" as const, value: m[1] };
+    // 标号形态：可选括号（半角/全角）+ 字母/数字 + 可选闭括号；
+    // 无闭括号时要求后随分隔符（空格/标点），有闭括号时括号本身即分隔（如 "（A）For"）。
+    const label = (
+      re: RegExp,
+      transform: (raw: string) => { kind: "letter" | "number"; value: string }
+    ): { kind: "letter" | "number"; value: string } | null => {
+      const m = re.exec(s);
+      if (!m) return null;
+      const closed = /[\)）]/.test(m[0]);
+      const after = s[m[0].length];
+      if (after !== undefined && !closed && !/[\s.、)．:：,，]/.test(after)) return null;
+      return transform(m[1]);
+    };
+    const L = label(/^[\(（]?\s*([A-Za-z])(?:\s*[\)）])?/, (raw) => ({ kind: "letter", value: raw.toUpperCase() }));
+    if (L) return L;
+    const N = label(/^[\(（]?\s*(\d{1,2})(?:\s*[\)）])?/, (raw) => ({ kind: "number", value: raw }));
+    if (N) return N;
     return null;
   });
   if (cand.some((c) => c === null)) return fallback();
