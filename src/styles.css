@@ -701,3 +701,20 @@ kbd {
 .stat-due { margin-bottom: 10px; font-size: 13.5px; color: var(--flower); }
 .stat-due b { font-variant-numeric: tabular-nums; }
 .badge-due { background: var(--flower-soft); color: var(--flower); }
+
+/* ---- v1.5 阅读体验包：熟悉词淡高亮 / 低频词提示 / 复习进度 ---- */
+.mark-vocab { background: rgba(62, 124, 107, 0.13); border-radius: 3px; }
+.mark-rare {
+  text-decoration: underline dotted rgba(110, 103, 89, 0.8);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.vocab-due { color: var(--ink2); }
+.vocab-due-now { color: var(--flower); font-weight: 500; }
+.check-rows { display: flex; flex-direction: column; gap: 12px; }
+.check-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  font-size: 13.5px; line-height: 1.55; color: var(--ink2);
+}
+.check-row input { margin-top: 3px; accent-color: var(--primary); }
+.check-row b { color: var(--ink); }

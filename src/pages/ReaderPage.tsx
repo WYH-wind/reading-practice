@@ -10,7 +10,8 @@ import NoteComposer from "../components/NoteComposer";
 import NoteCard from "../components/NoteCard";
 import DictPopup, { type DictPopupState } from "../components/DictPopup";
 import RichEditor from "../components/RichEditor";
-import { ensureDict, lookupDict } from "../lib/dict";
+import { ensureDict, dictReady, lookupDict } from "../lib/dict";
+import { buildVocabRegex, findVocabRanges, findRareRanges, makeRareChecker } from "../lib/highlight";
 import { useConfirm } from "../components/Confirm";
 
 type ReaderMode = "study" | "view";
@@ -113,32 +114,49 @@ function wordAtPoint(x: number, y: number): WordHit | null {
   return { node: node as Text, start: s, end: e, rect: (rects[0] ?? range.getBoundingClientRect()) as DOMRect };
 }
 
-/** 把块的纯文本区间包裹为标注 span（富文本块内保留 <strong>/<em> 等行内标签） */
-function wrapMarksInBlock(blockEl: HTMLElement, start: number, end: number, note: Note): void {
+/**
+ * 通用区间包裹：把块内纯文本区间集合包成 span（设计方案 11.8 阅读提示管线）。
+ * skipSelector 命中的子树不包裹（但其文本计入偏移坐标系）——保证
+ * 「笔记标注 > 熟悉词 > 低频提示」的叠加优先级：下层 pass 跳过上层已包裹区域。
+ * 倒序处理：分割靠后的文本节点不影响靠前节点的偏移。
+ */
+function wrapRangesInBlock(
+  blockEl: HTMLElement,
+  ranges: { start: number; end: number }[],
+  cls: string,
+  dataset?: Record<string, string>,
+  skipSelector?: string,
+): void {
+  if (ranges.length === 0) return;
   const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
-  const nodes: { node: Text; start: number; end: number }[] = [];
+  const nodes: { node: Text; start: number; end: number; skipped: boolean }[] = [];
   let acc = 0;
   let n: Node | null;
   while ((n = walker.nextNode())) {
     const t = n as Text;
-    nodes.push({ node: t, start: acc, end: acc + t.data.length });
+    const skipped = skipSelector ? !!t.parentElement?.closest(skipSelector) : false;
+    nodes.push({ node: t, start: acc, end: acc + t.data.length, skipped });
     acc += t.data.length;
   }
-  const cls = note.style === "highlight" ? "mark mark-hl" : "mark mark-ul";
-  // 倒序处理：分割靠后的文本节点不影响靠前节点的偏移
   for (let i = nodes.length - 1; i >= 0; i--) {
-    const { node, start: ns, end: ne } = nodes[i];
-    if (ne <= start || ns >= end) continue;
-    const from = Math.max(0, start - ns);
-    const to = Math.min(node.data.length, end - ns);
-    // 先切尾部（丢弃），再从 from 切出中段 [from, to)
-    if (to < node.data.length) node.splitText(to);
-    const target = from > 0 ? node.splitText(from) : node;
-    const span = document.createElement("span");
-    span.className = cls;
-    span.dataset.note = note.id;
-    target.parentNode?.insertBefore(span, target);
-    span.appendChild(target);
+    const { node, start: ns, end: ne, skipped } = nodes[i];
+    if (skipped) continue;
+    const overlaps = ranges
+      .filter((r) => r.start < ne && r.end > ns)
+      .sort((a, b) => b.start - a.start);
+    let rest = node;
+    for (const r of overlaps) {
+      const s = Math.max(r.start, ns);
+      const e = Math.min(r.end, ne);
+      if (e - s <= 0) continue;
+      if (e - ns < rest.data.length) rest.splitText(e - ns);
+      const target = s - ns > 0 ? rest.splitText(s - ns) : rest;
+      const span = document.createElement("span");
+      span.className = cls;
+      if (dataset) for (const [k, v] of Object.entries(dataset)) span.dataset[k] = v;
+      target.parentNode?.insertBefore(span, target);
+      span.appendChild(target);
+    }
   }
 }
 
@@ -179,6 +197,32 @@ export default function ReaderPage({
   const [reanchor, setReanchor] = useState<{ noteId: string; term: string } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
+
+  // ===== v1.5 阅读体验包（设计方案 11.8）：熟悉词淡高亮 + 低频词提示 =====
+  const [vocabTerms, setVocabTerms] = useState<string[]>([]);
+  const [familiarOn, setFamiliarOn] = useState(() => localStorage.getItem("reading-practice.familiar") !== "0");
+  const [rareOn, setRareOn] = useState(() => localStorage.getItem("reading-practice.rare") === "1");
+  const [dictTick, setDictTick] = useState(0); // 词典异步就绪后重放低频 pass
+
+  const loadVocabTerms = useCallback(async () => {
+    try {
+      const items = await repo.listVocab();
+      setVocabTerms(items.filter((v) => v.favorite && v.status !== "ignored").map((v) => v.term));
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadVocabTerms();
+    void ensureDict().then((ok) => ok && setDictTick((t) => t + 1));
+    const onCfg = () => {
+      setFamiliarOn(localStorage.getItem("reading-practice.familiar") !== "0");
+      setRareOn(localStorage.getItem("reading-practice.rare") === "1");
+    };
+    window.addEventListener("rp-settings", onCfg);
+    return () => window.removeEventListener("rp-settings", onCfg);
+  }, [loadVocabTerms]);
 
   // 正文块（v1.3 HTML 块存储）：块文本即锚点坐标系
   const blocks = useMemo<ArticleBlock[]>(() => (article ? parseBlocks(article.content) : []), [article]);
@@ -222,7 +266,8 @@ export default function ReaderPage({
   const refreshNotes = useCallback(async () => {
     if (!article) return;
     setNotes(await repo.listByArticle(article.id));
-  }, [article]);
+    void loadVocabTerms(); // 新笔记可能收录新词，同步刷新熟悉词表
+  }, [article, loadVocabTerms]);
 
   // J/K 篇章导航：按日期序维护当前文章的相邻关系
   useEffect(() => {
@@ -441,23 +486,59 @@ export default function ReaderPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusNoteId, article, notes]);
 
-  // 标注叠加（v1.3 富文本块）：React 渲染干净的块，标注 span 在 DOM 层包裹，
-  // 依赖变化（笔记/正文/模式/编辑态）后重放
+  // 标注与词汇提示叠加（v1.3 富文本块 + v1.5 阅读体验包）：
+  // React 渲染干净的块，span 在 DOM 层包裹；先幂等重置再整体重放，
+  // 优先级 = 笔记标注 > 熟悉词淡高亮 > 低频词提示 > 原文
+  const vocabRe = useMemo(() => buildVocabRegex(vocabTerms), [vocabTerms]);
   useEffect(() => {
     const body = bodyRef.current;
     if (!body || editing) return;
+    // 幂等重置：React 复用 DOM 时上次生成的 span 会残留，先恢复干净块
+    body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
+      const b = blocks[Number(el.dataset.para)];
+      if (b) el.innerHTML = b.innerHtml;
+    });
+    // 第一层：笔记标注
     for (const note of notes) {
       if (note.anchorStatus !== "anchored") continue;
       const blockEl = body.querySelector<HTMLElement>(`[data-para="${note.paragraphIndex}"]`);
       if (!blockEl) continue;
       try {
-        wrapMarksInBlock(blockEl, note.startOffset, note.endOffset, note);
+        wrapRangesInBlock(
+          blockEl,
+          [{ start: note.startOffset, end: note.endOffset }],
+          note.style === "highlight" ? "mark mark-hl" : "mark mark-ul",
+          { note: note.id }
+        );
       } catch (err) {
         // 单条标注渲染失败不拖垮整页
         console.error("标注渲染失败，已跳过:", note.id, err);
       }
     }
-  }, [notes, blocks, editing, mode]);
+    // 第二层：熟悉词淡高亮（Trancy 式被动曝光，跳过笔记标注）
+    if (familiarOn && vocabRe) {
+      body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
+        const text = blocks[Number(el.dataset.para)]?.text ?? "";
+        try {
+          wrapRangesInBlock(el, findVocabRanges(text, vocabRe), "mark-vocab", undefined, "[data-note]");
+        } catch (err) {
+          console.error("熟悉词渲染失败:", err);
+        }
+      });
+    }
+    // 第三层：低频词提示（Relingo 式，需词典就绪；跳过笔记与熟悉词）
+    if (rareOn && dictReady()) {
+      const checker = makeRareChecker((w) => lookupDict(w)?.entry ?? null);
+      body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
+        const text = blocks[Number(el.dataset.para)]?.text ?? "";
+        try {
+          wrapRangesInBlock(el, findRareRanges(text, checker), "mark-rare", undefined, "[data-note],.mark-vocab");
+        } catch (err) {
+          console.error("低频词渲染失败:", err);
+        }
+      });
+    }
+  }, [notes, blocks, editing, mode, vocabRe, familiarOn, rareOn, dictTick]);
 
   // 联动高亮：直接在 DOM 标注 span 上切换 class（标注不在 React 树内）
   useEffect(() => {

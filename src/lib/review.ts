@@ -65,6 +65,26 @@ export function isDue(dueAt: string | null, now = new Date()): boolean {
   return new Date(dueAt).getTime() <= endOfToday.getTime();
 }
 
+/** 复习进度标签（词汇库列表展示，v1.5）：仅对 learning 词有意义 */
+export function dueLabel(item: { dueAt: string | null }, now = new Date()): string {
+  if (!item.dueAt) return "待首次复习";
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+  const due = new Date(item.dueAt).getTime();
+  if (due <= endOfToday) return "今日到期";
+  return `${Math.ceil((due - endOfToday) / 86400000)} 天后复习`;
+}
+
+/** 记忆稳定（间隔 ≥30 天）：词汇库 🌱 提示，可标已掌握 */
+export function isStable(cardJson: string | null): boolean {
+  if (!cardJson) return false;
+  try {
+    const c = JSON.parse(cardJson) as { scheduled_days?: number };
+    return (c.scheduled_days ?? 0) >= 30;
+  } catch {
+    return false;
+  }
+}
+
 /** 复习队列排序：新词（从未复习）最前，其余按到期时间升序 */
 export function byDueOrder(a: { dueAt: string | null; createdAt?: string }, b: { dueAt: string | null; createdAt?: string }): number {
   if (!a.dueAt && b.dueAt) return -1;

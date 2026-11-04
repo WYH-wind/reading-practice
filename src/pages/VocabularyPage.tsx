@@ -4,7 +4,7 @@ import { repo } from "../db";
 import { fmtDate } from "../fmt";
 import { extractSentence } from "../lib/anchor";
 import { blockTexts } from "../lib/html";
-import { isDue } from "../lib/review";
+import { isDue, dueLabel, isStable } from "../lib/review";
 import { useConfirm } from "../components/Confirm";
 
 type Filter = "fav" | "due" | "all" | "unfaved" | "mastered";
@@ -206,6 +206,9 @@ export default function VocabularyPage({
                   <div className="vocab-side">
                     <span className="vocab-meta">
                       {v.sources.length} 处出处 · {fmtDate(v.createdAt)} 收录
+                      {v.favorite && v.status === "learning" && (
+                        <> · <span className={"vocab-due" + (isDue(v.dueAt) ? " vocab-due-now" : "")}>{dueLabel(v)}</span>{isStable(v.fsrsCard) ? " 🌱" : ""}</>
+                      )}
                     </span>
                     <span className={"vocab-caret" + (expanded ? " open" : "")} aria-hidden>
                       ▸

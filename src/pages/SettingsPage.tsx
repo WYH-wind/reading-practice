@@ -47,6 +47,12 @@ export default function SettingsPage() {
     setAi(aiConfig());
   }
 
+  /** 阅读体验开关（v1.5）：写 localStorage 并广播，阅读页监听后即时重放 */
+  function setReadingFlag(key: string, value: boolean) {
+    localStorage.setItem(key, value ? "1" : "0");
+    window.dispatchEvent(new Event("rp-settings"));
+  }
+
   async function snapshotNow() {
     setBusy(true);
     setStatus(null);
@@ -256,6 +262,32 @@ export default function SettingsPage() {
         <p className="stat-muted">
           {aiConfigured() ? "AI 已启用：阅读页点词 → 「✨ AI 详解」。" : "当前未配置：AI 入口已隐藏。"}
         </p>
+      </section>
+
+      <section className="settings-section">
+        <h3 className="stat-h3">阅读体验（v1.5）</h3>
+        <div className="check-rows">
+          <label className="check-row">
+            <input
+              type="checkbox"
+              defaultChecked={localStorage.getItem("reading-practice.familiar") !== "0"}
+              onChange={(e) => setReadingFlag("reading-practice.familiar", e.target.checked)}
+            />
+            <span>
+              <b>熟悉词淡高亮</b>——已收录的词汇在正文中显示淡绿底纹（Trancy 式被动复习曝光）。
+            </span>
+          </label>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              defaultChecked={localStorage.getItem("reading-practice.rare") === "1"}
+              onChange={(e) => setReadingFlag("reading-practice.rare", e.target.checked)}
+            />
+            <span>
+              <b>低频生词提示</b>——词典词频排名 ≥20000 的罕见词显示点状下划线（Relingo 式预判收词），需本地词典就绪。
+            </span>
+          </label>
+        </div>
       </section>
 
       <section className="settings-section">
