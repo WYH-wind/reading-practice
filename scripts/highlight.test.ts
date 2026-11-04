@@ -58,5 +58,36 @@ check("token 长度下限", r.every((x) => x.end - x.start >= 5), r);
 // 8. 区间升序非重叠
 check("区间升序", r.every((x, i) => i === 0 || x.start >= r[i - 1].end));
 
+// ===== v1.5.1 段落序号跟随文章标号 =====
+import { paraLabels } from "../src/lib/highlight.ts";
+
+// 9. 字母标号(A-F 连续)→ 用字母
+r = paraLabels([
+  "A For the casual viewer, the exhibition...",
+  "B But this landmark exhibition gives rise...",
+  "C Because of colonial history...",
+  "D The fusion of traditions...",
+  "E So while it may seem...",
+  "F Meanwhile, Australian artists...",
+]);
+check("字母标号跟随文章", r.join("") === "ABCDEF", r);
+
+// 10. 数字标号(1-3 连续)→ 用数字
+r = paraLabels(["1. First point", "2. Second point", "3. Third point"]);
+check("数字标号跟随文章", r.join("") === "123", r);
+
+// 11. 普通句首 "A wise man" 不误判(第二段非 B)→ 回退序号
+r = paraLabels(["A wise man once said something.", "But few listened carefully."]);
+check("句首 A 不误判", r.join("") === "12", r);
+
+// 12. 标号不连续 → 回退
+r = paraLabels(["A First", "C Third"]);
+check("字母不连续回退", r.join("") === "12", r);
+r = paraLabels(["1. one", "3. three"]);
+check("数字不连续回退", r.join("") === "12", r);
+
+// 13. 空数组
+check("空文本数组", paraLabels([]).length === 0);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

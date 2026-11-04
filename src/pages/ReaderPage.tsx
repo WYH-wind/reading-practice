@@ -11,7 +11,7 @@ import NoteCard from "../components/NoteCard";
 import DictPopup, { type DictPopupState } from "../components/DictPopup";
 import RichEditor from "../components/RichEditor";
 import { ensureDict, dictReady, lookupDict } from "../lib/dict";
-import { buildVocabRegex, findVocabRanges, findRareRanges, makeRareChecker } from "../lib/highlight";
+import { buildVocabRegex, findVocabRanges, findRareRanges, makeRareChecker, paraLabels } from "../lib/highlight";
 import { useConfirm } from "../components/Confirm";
 
 type ReaderMode = "study" | "view";
@@ -228,6 +228,8 @@ export default function ReaderPage({
   // 正文块（v1.3 HTML 块存储）：块文本即锚点坐标系
   const blocks = useMemo<ArticleBlock[]>(() => (article ? parseBlocks(article.content) : []), [article]);
   const paras = useMemo(() => blocks.map((b) => b.text), [blocks]);
+  // 段落锚点序号跟随文章自带标号（A/B/C… 或 1/2/3…，v1.5.1）
+  const labels = useMemo(() => paraLabels(paras), [paras]);
 
   useEffect(() => {
     localStorage.setItem(modeKey, mode);
@@ -995,7 +997,7 @@ export default function ReaderPage({
                       onClick={() => scrollToPara(i)}
                       title={b.text.slice(0, 60) || "（空段落）"}
                     >
-                      {i + 1}
+                      {labels[i] ?? i + 1}
                     </button>
                   ))}
                 </div>

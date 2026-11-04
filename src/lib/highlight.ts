@@ -84,3 +84,32 @@ export function makeRareChecker(lookup: (w: string) => { freq: number } | null):
     return entry.freq === 0 || entry.freq >= RARE_FREQ_THRESHOLD;
   };
 }
+
+/**
+ * 段落序号列（v1.5.1）：跟随文章自带标号——
+ * 全部段落以连续字母 A,B,C… 开头 → 用字母；全部以连续数字 1,2,3… 开头 → 用数字；
+ * 否则回退 1..n。逐段判定 + 全篇连续性校验，避免把 "A wise man…" 这类普通句首误判为标号。
+ */
+export function paraLabels(texts: string[]): string[] {
+  const n = texts.length;
+  if (n === 0) return [];
+  const fallback = () => Array.from({ length: n }, (_, i) => String(i + 1));
+  const cand = texts.map((t) => {
+    const s = t.trim();
+    let m = /^([A-Za-z])(?=[\s.、)．:：,，])/.exec(s);
+    if (m) return { kind: "letter" as const, value: m[1].toUpperCase() };
+    m = /^(\d{1,2})(?=[\s.、)．:：,，])/.exec(s);
+    if (m) return { kind: "number" as const, value: m[1] };
+    return null;
+  });
+  if (cand.some((c) => c === null)) return fallback();
+  if (cand.every((c) => c!.kind === "letter")) {
+    const consecutive = cand.every((c, i) => c!.value.charCodeAt(0) === 65 + i);
+    if (consecutive && n <= 26) return cand.map((c) => c!.value);
+  }
+  if (cand.every((c) => c!.kind === "number")) {
+    const consecutive = cand.every((c, i) => Number(c!.value) === i + 1);
+    if (consecutive) return cand.map((c) => c!.value);
+  }
+  return fallback();
+}
