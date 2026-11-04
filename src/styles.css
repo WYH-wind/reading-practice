@@ -262,29 +262,35 @@ body {
 .reader-cols.mode-study { justify-content: center; }
 
 /* 左侧段落锚点栏（v1.3，设计方案 4.3 锚点） */
+/* v1.5.1：段落锚点仅保留序号（预览文字移到 hover title） */
 .para-rail {
-  width: 176px; flex: none;
+  width: 58px; flex: none;
   position: sticky; top: 0;
   max-height: calc(100vh - 100px); overflow: auto;
   background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px;
+  padding: 10px 8px;
 }
-.pr-head { font-size: 12px; font-weight: 600; color: var(--ink2); padding: 0 4px 8px; }
+.pr-head { font-size: 11px; font-weight: 600; color: var(--ink2); text-align: center; padding-bottom: 7px; }
 .pr-list { display: flex; flex-direction: column; gap: 2px; }
 .pr-item {
-  display: flex; gap: 6px; align-items: baseline; width: 100%;
-  text-align: left; border: none; background: transparent;
-  border-radius: 7px; padding: 5px 7px; cursor: pointer;
-  font-family: inherit; overflow: hidden;
+  display: flex; justify-content: center; width: 100%;
+  border: none; background: transparent;
+  border-radius: 7px; padding: 4px 0; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; color: var(--ink2);
+  font-variant-numeric: tabular-nums;
 }
-.pr-item:hover { background: var(--primary-soft); }
-.pr-item.pr-heading { background: var(--fill); }
-.pr-idx { font-size: 10.5px; color: var(--ink2); font-variant-numeric: tabular-nums; flex: none; }
-.pr-text {
-  font-size: 12px; color: var(--ink2); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
+.pr-item:hover { background: var(--primary-soft); color: var(--primary); }
+.pr-item.pr-heading { color: var(--ink); font-weight: 600; }
+
+/* 锚点跳转：整段颜色闪烁提示落点 */
+@keyframes para-flash-anim {
+  0% { background-color: rgba(212, 87, 78, 0.26); }
+  100% { background-color: transparent; }
 }
-.pr-item.pr-heading .pr-text { color: var(--ink); font-weight: 500; }
+.para.para-flash {
+  animation: para-flash-anim 1.6s ease-out;
+  border-radius: 6px;
+}
 @media (max-width: 1220px) {
   .para-rail { display: none; }
 }

@@ -190,6 +190,7 @@ export default function ReaderPage({
   const [editTitle, setEditTitle] = useState("");
   const [editSubtitle, setEditSubtitle] = useState("");
   const [editContent, setEditContent] = useState("");
+  const [editOrig, setEditOrig] = useState({ title: "", subtitle: "", bodyText: "" });
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
   const focusDone = useRef(false);
@@ -466,15 +467,15 @@ export default function ReaderPage({
     window.setTimeout(() => el.classList.remove("mark-flash"), 1400);
   }
 
-  /** 段落锚点跳转（左侧栏） */
+  /** 段落锚点跳转（左侧栏）：整段颜色闪烁提示落点 */
   function scrollToPara(i: number) {
     const el = bodyRef.current?.querySelector<HTMLElement>(`[data-para="${i}"]`);
     if (!el) return;
     el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.classList.remove("mark-flash");
+    el.classList.remove("para-flash");
     void el.offsetWidth;
-    el.classList.add("mark-flash");
-    window.setTimeout(() => el.classList.remove("mark-flash"), 1400);
+    el.classList.add("para-flash");
+    window.setTimeout(() => el.classList.remove("para-flash"), 1600);
   }
 
   // 词汇库「正文定位」跳转：笔记加载完成后定位闪烁一次
@@ -762,12 +763,29 @@ export default function ReaderPage({
   /** 页内编辑（v1.3）：不离开阅读页修改标题/正文，保存后自动重定位标注 */
   function startEdit() {
     if (!article) return;
+    const html = ensureArticleHtml(article.content);
     setEditTitle(article.title);
     setEditSubtitle(article.subtitle);
-    setEditContent(ensureArticleHtml(article.content));
+    setEditContent(html);
+    setEditOrig({ title: article.title, subtitle: article.subtitle, bodyText: blockTexts(html).join("\n") });
     setSel(null);
     setCard(null);
     setEditing(true);
+  }
+
+  /** 编辑内容是否有改动（按可见文本比较，Quill 的格式归一不视为改动） */
+  function editDirty(): boolean {
+    return (
+      editTitle.trim() !== editOrig.title.trim() ||
+      editSubtitle.trim() !== editOrig.subtitle.trim() ||
+      blockTexts(editContent).join("\n") !== editOrig.bodyText
+    );
+  }
+
+  /** 退出编辑（v1.5.1 与编辑区「取消」合并为一个入口）：有改动时二次确认 */
+  async function tryExitEdit() {
+    if (editDirty() && !(await confirm("退出编辑将放弃未保存的修改，确定吗？", "放弃修改"))) return;
+    setEditing(false);
   }
 
   async function saveEdit() {
@@ -909,7 +927,7 @@ export default function ReaderPage({
             )}
           </>
         )}
-        <button className="btn btn-primary" onClick={editing ? () => setEditing(false) : startEdit}>
+        <button className="btn btn-primary" onClick={editing ? () => void tryExitEdit() : startEdit}>
           {editing ? "退出编辑" : "✏️ 编辑"}
         </button>
       </div>
@@ -958,9 +976,6 @@ export default function ReaderPage({
             <RichEditor initialHtml={editContent} onChange={setEditContent} />
           </div>
           <div className="modal-actions">
-            <button className="btn" onClick={() => setEditing(false)} disabled={saving}>
-              取消
-            </button>
             <button className="btn btn-primary" onClick={saveEdit} disabled={saving}>
               {saving ? "保存中…" : "保存（自动重定位标注）"}
             </button>
@@ -971,7 +986,7 @@ export default function ReaderPage({
           <div className={"reader-cols " + (mode === "view" ? "mode-view" : "mode-study")}>
             {mode === "study" && blocks.length > 0 && (
               <aside className="para-rail" aria-label="段落锚点">
-                <div className="pr-head">段落锚点</div>
+                <div className="pr-head">段落</div>
                 <div className="pr-list">
                   {blocks.map((b, i) => (
                     <button
@@ -980,8 +995,7 @@ export default function ReaderPage({
                       onClick={() => scrollToPara(i)}
                       title={b.text.slice(0, 60) || "（空段落）"}
                     >
-                      <span className="pr-idx">{b.tag === "p" ? `¶${i + 1}` : b.tag.toUpperCase()}</span>
-                      <span className="pr-text">{b.text.slice(0, 20) || "（空段落）"}</span>
+                      {i + 1}
                     </button>
                   ))}
                 </div>
