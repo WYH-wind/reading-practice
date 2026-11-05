@@ -38,6 +38,8 @@ interface DevState {
   articles: Article[];
   notes: Note[];
   vocab: MemVocab[];
+  /** 文件夹（v1.6），deletedAt 软删 */
+  folders: { id: string; name: string; createdAt: string; deletedAt: string | null }[];
 }
 
 function load(): DevState {
@@ -47,7 +49,7 @@ function load(): DevState {
       const parsed = JSON.parse(raw) as Partial<DevState>;
       // 旧数据字段补默认值
       return {
-        articles: (parsed.articles ?? []).map((a) => ({ ...a, subtitle: a.subtitle ?? "" })),
+        articles: (parsed.articles ?? []).map((a) => ({ ...a, subtitle: a.subtitle ?? "", folderId: a.folderId ?? null })),
         notes: parsed.notes ?? [],
         vocab: (parsed.vocab ?? []).map((v) => ({
           ...v,
@@ -56,12 +58,13 @@ function load(): DevState {
           dueAt: v.dueAt ?? null,
           lastReviewAt: v.lastReviewAt ?? null,
         })),
+        folders: parsed.folders ?? [],
       };
     }
   } catch (e) {
     console.error("dev repo: 读取失败，使用空数据", e);
   }
-  return { articles: [], notes: [], vocab: [] };
+  return { articles: [], notes: [], vocab: [], folders: [] };
 }
 
 function nowIso(): string {
@@ -106,7 +109,7 @@ export function createMemoryRepo(): AppRepo {
       return a ? { ...a, status: deriveStatus(a, state.notes) } : null;
     },
 
-    async create({ title, subtitle, content }) {
+    async create({ title, subtitle, content, folderId }) {
       const html = ensureArticleHtml(content);
       const a: Article = {
         id: uuid(),
@@ -118,6 +121,7 @@ export function createMemoryRepo(): AppRepo {
         createdAt: nowIso(),
         updatedAt: nowIso(),
         learnedAt: null,
+        folderId: folderId ?? null,
       };
       state = { ...state, articles: [...state.articles, a] };
       commit();
@@ -283,6 +287,49 @@ export function createMemoryRepo(): AppRepo {
       commit();
     },
 
+    // ===== 文件夹（v1.6：左侧分类侧栏 + 拖拽归类） =====
+
+    async listFolders() {
+      return state.folders
+        .filter((f) => f.deletedAt === null)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((f) => ({ id: f.id, name: f.name }));
+    },
+
+    async createFolder(name) {
+      const f = { id: uuid(), name: name.trim(), createdAt: nowIso(), deletedAt: null };
+      state = { ...state, folders: [...state.folders, f] };
+      commit();
+      return { id: f.id, name: f.name };
+    },
+
+    async renameFolder(id, name) {
+      state = {
+        ...state,
+        folders: state.folders.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)),
+      };
+      commit();
+    },
+
+    async removeFolder(id) {
+      const t = nowIso();
+      state = {
+        ...state,
+        folders: state.folders.map((f) => (f.id === id ? { ...f, deletedAt: t } : f)),
+        // 文章回到未分类，不随文件夹删除
+        articles: state.articles.map((a) => (a.folderId === id ? { ...a, folderId: null } : a)),
+      };
+      commit();
+    },
+
+    async setArticleFolder(articleId, folderId) {
+      state = {
+        ...state,
+        articles: state.articles.map((a) => (a.id === articleId ? { ...a, folderId, updatedAt: nowIso() } : a)),
+      };
+      commit();
+    },
+
     async listActivity(): Promise<ActivityDay[]> {
       const map = new Map<string, ActivityDay>();
       const touch = (date: string): ActivityDay => {
@@ -314,6 +361,15 @@ export function createMemoryRepo(): AppRepo {
         updated_at: a.updatedAt,
         learned_at: a.learnedAt,
         deleted_at: null,
+        folder_id: a.folderId,
+      }));
+      const folders = state.folders.map((f) => ({
+        id: f.id,
+        name: f.name,
+        sort_order: 0,
+        created_at: f.createdAt,
+        updated_at: f.createdAt,
+        deleted_at: f.deletedAt,
       }));
       const notes = state.notes.map((n) => ({
         id: n.id,
@@ -350,13 +406,19 @@ export function createMemoryRepo(): AppRepo {
           vocab_sources.push({ vocab_id: v.id, note_id: s.noteId, updated_at: s.noteDate });
         }
       }
-      return { version: 1, exportedAt: nowIso(), articles, notes, vocabulary, vocab_sources };
+      return { version: 1, exportedAt: nowIso(), articles, notes, vocabulary, vocab_sources, folders };
     },
 
     async importAll(data, mode: ImportMode) {
       assertBackupShape(data);
       const articles = data.articles.map(rowToArticle);
       const notes = data.notes.map(rowToNote);
+      const folders = (data.folders ?? []).map((r) => ({
+        id: String(r.id),
+        name: String(r.name ?? ""),
+        createdAt: String(r.created_at ?? nowIso()),
+        deletedAt: (r.deleted_at as string | null) ?? null,
+      }));
       const vocab: MemVocab[] = data.vocabulary.map((r) => ({
         id: String(r.id),
         term: String(r.term),
@@ -389,15 +451,17 @@ export function createMemoryRepo(): AppRepo {
       }
 
       if (mode === "overwrite") {
-        state = { articles, notes, vocab };
+        state = { articles, notes, vocab, folders };
       } else {
         // 合并：按 id 去重追加
         const artIds = new Set(state.articles.map((a) => a.id));
         const noteIds = new Set(state.notes.map((n) => n.id));
+        const folderIds = new Set(state.folders.map((f) => f.id));
         const vocabIds = new Map(state.vocab.map((v) => [v.id, v]));
         state = {
           articles: [...state.articles, ...articles.filter((a) => !artIds.has(a.id))],
           notes: [...state.notes, ...notes.filter((n) => !noteIds.has(n.id))],
+          folders: [...state.folders, ...folders.filter((f) => !folderIds.has(f.id))],
           vocab: [
             ...state.vocab,
             ...vocab.filter((v) => {
@@ -439,6 +503,7 @@ function rowToArticle(r: Record<string, unknown>): Article {
     createdAt: String(r.created_at ?? nowIso()),
     updatedAt: String(r.updated_at ?? nowIso()),
     learnedAt: (r.learned_at as string | null) ?? null,
+    folderId: (r.folder_id as string | null) ?? null,
   };
 }
 

@@ -10,6 +10,8 @@ export interface Article {
   createdAt: string;
   updatedAt: string;
   learnedAt: string | null;
+  /** 所属文件夹（null = 未分类，v1.6） */
+  folderId: string | null;
 }
 
 export type NoteStyle = "underline" | "highlight";

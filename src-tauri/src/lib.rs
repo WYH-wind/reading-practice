@@ -302,6 +302,12 @@ pub fn run() {
                             sql: include_str!("../migrations/0003_fsrs_review.sql").into(),
                             kind: MigrationKind::Up,
                         },
+                        Migration {
+                            version: 4,
+                            description: "folders".into(),
+                            sql: include_str!("../migrations/0004_folders.sql").into(),
+                            kind: MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),

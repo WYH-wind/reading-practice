@@ -798,3 +798,59 @@ kbd {
   }
   .reader-cols { flex-wrap: wrap; }
 }
+
+/* ==================== v1.6：文章库文件夹侧栏 + 阅读正文居中 ==================== */
+
+/* ---- 文件夹侧栏（文献库目录及分类，拖拽归类） ---- */
+.lib-layout { display: flex; gap: 22px; align-items: flex-start; }
+.lib-main { flex: 1; min-width: 0; }
+.folder-side {
+  width: 208px; flex: none;
+  position: sticky; top: 0;
+  max-height: calc(100vh - 100px); overflow: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 10px;
+}
+.fs-head { font-size: 12px; font-weight: 600; color: var(--ink2); padding: 0 8px 8px; }
+.fs-item {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 6px 8px; border: none; border-radius: 8px;
+  background: transparent; font-family: inherit; font-size: 13.5px;
+  color: var(--ink); cursor: pointer; text-align: left;
+}
+.fs-item:hover { background: var(--primary-soft); }
+.fs-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+.fs-item.drag-over { outline: 2px dashed var(--primary); outline-offset: -2px; background: var(--primary-soft); }
+.fs-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-count { font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.fs-actions { display: none; gap: 1px; }
+.fs-item:hover .fs-actions { display: flex; }
+.fs-actions button {
+  border: none; background: transparent; font-size: 11px;
+  padding: 2px 3px; border-radius: 4px;
+}
+.fs-actions button:hover { background: rgba(60, 50, 30, 0.1); }
+.fs-add {
+  width: 100%; margin-top: 8px; padding: 6px;
+  border: 1px dashed var(--line); border-radius: 8px;
+  background: transparent; color: var(--ink2);
+  font-family: inherit; font-size: 12.5px;
+}
+.fs-add:hover { color: var(--primary); border-color: var(--primary); }
+.fs-rename {
+  width: 100%; margin: 2px 0; padding: 5px 8px;
+  border: 1px solid var(--primary); border-radius: 8px;
+  background: var(--fill); font-family: inherit; font-size: 13px; color: var(--ink);
+}
+@media (max-width: 900px) {
+  .lib-layout { flex-direction: column; }
+  .folder-side { width: auto; position: static; max-height: none; }
+}
+
+/* ---- 阅读正文居中（用户反馈：正文列居中，替代此前"铺满主区"取态） ---- */
+@media (min-width: 721px) {
+  .reader-cols.mode-study { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .reader-cols.mode-study .reader-body { justify-self: center; }
+  .reader-cols.mode-view { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .reader-cols.mode-view .reader-body { justify-self: center; max-width: 84ch; }
+}

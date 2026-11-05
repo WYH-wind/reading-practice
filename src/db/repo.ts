@@ -10,7 +10,7 @@ export type VocabStatus = "learning" | "mastered" | "ignored";
 export interface ArticleRepo {
   list(opts: { query: string; sort: "date" | "title" }): Promise<Article[]>;
   get(id: string): Promise<Article | null>;
-  create(input: { title: string; subtitle: string; content: string }): Promise<Article>;
+  create(input: { title: string; subtitle: string; content: string; folderId?: string | null }): Promise<Article>;
   update(id: string, input: { title: string; subtitle: string; content: string }): Promise<void>;
   remove(id: string): Promise<void>;
   setStatus(id: string, learned: boolean): Promise<void>;
@@ -50,7 +50,23 @@ export interface NoteRepo {
   removeNote(id: string): Promise<void>;
 }
 
-export type AppRepo = ArticleRepo & NoteRepo & VocabRepo & ActivityRepo & BackupRepo;
+export type AppRepo = ArticleRepo & NoteRepo & VocabRepo & ActivityRepo & BackupRepo & FolderRepo;
+
+/** 文件夹（v1.6：文章库左侧分类侧栏，拖拽归类） */
+export interface Folder {
+  id: string;
+  name: string;
+}
+
+export interface FolderRepo {
+  listFolders(): Promise<Folder[]>;
+  createFolder(name: string): Promise<Folder>;
+  renameFolder(id: string, name: string): Promise<void>;
+  /** 删除文件夹：其中文章回到未分类（folder_id = NULL），不删文章 */
+  removeFolder(id: string): Promise<void>;
+  /** 拖拽归类：folderId 传 null = 移入未分类 */
+  setArticleFolder(articleId: string, folderId: string | null): Promise<void>;
+}
 
 /** 单日活动计数（本地时区日期，日历/统计共用，设计方案 4.5/4.6；v1.4 起含复习） */
 export interface ActivityDay {
@@ -71,7 +87,7 @@ export interface ActivityRepo {
   listActivity(): Promise<ActivityDay[]>;
 }
 
-/** 全量备份（设计方案 4.7）：原始行级数据，含软删除行 */
+/** 全量备份（设计方案 4.7）：原始行级数据，含软删除行；folders 为 v1.6 新增（旧备份文件无此字段） */
 export interface BackupData {
   version: number;
   exportedAt: string;
@@ -79,6 +95,7 @@ export interface BackupData {
   notes: Record<string, unknown>[];
   vocabulary: Record<string, unknown>[];
   vocab_sources: Record<string, unknown>[];
+  folders?: Record<string, unknown>[];
 }
 
 export type ImportMode = "overwrite" | "merge";

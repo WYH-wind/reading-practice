@@ -24,6 +24,7 @@ interface ArticleRow {
   created_at: string;
   updated_at: string;
   learned_at: string | null;
+  folder_id: string | null;
   note_count?: number;
 }
 
@@ -60,6 +61,7 @@ function toArticle(r: ArticleRow): Article {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     learnedAt: r.learned_at,
+    folderId: r.folder_id ?? null,
   };
 }
 
@@ -129,7 +131,7 @@ export function createSqliteRepo(): AppRepo {
       return rows[0] ? toArticle(rows[0]) : null;
     },
 
-    async create({ title, subtitle, content }) {
+    async create({ title, subtitle, content, folderId }) {
       const html = ensureArticleHtml(content);
       const a: Article = {
         id: uuid(),
@@ -141,12 +143,13 @@ export function createSqliteRepo(): AppRepo {
         createdAt: nowIso(),
         updatedAt: nowIso(),
         learnedAt: null,
+        folderId: folderId ?? null,
       };
       await (
         await db()
       ).execute(
-        "INSERT INTO articles (id, title, subtitle, content, status, word_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [a.id, a.title, a.subtitle, a.content, a.status, a.wordCount, a.createdAt, a.updatedAt]
+        "INSERT INTO articles (id, title, subtitle, content, status, word_count, created_at, updated_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [a.id, a.title, a.subtitle, a.content, a.status, a.wordCount, a.createdAt, a.updatedAt, a.folderId]
       );
       return a;
     },
@@ -356,6 +359,48 @@ export function createSqliteRepo(): AppRepo {
       await (await db()).execute("DELETE FROM vocabulary WHERE id = ?", [id]);
     },
 
+    // ===== 文件夹（v1.6：左侧分类侧栏 + 拖拽归类） =====
+
+    async listFolders() {
+      const rows = await (
+        await db()
+      ).select<{ id: string; name: string }[]>(
+        "SELECT id, name FROM folders WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC"
+      );
+      return rows;
+    },
+
+    async createFolder(name) {
+      const d = await db();
+      const maxRow = await d.select<{ m: number | null }[]>("SELECT MAX(sort_order) AS m FROM folders WHERE deleted_at IS NULL");
+      const f = { id: uuid(), name: name.trim(), createdAt: nowIso() };
+      await d.execute(
+        "INSERT INTO folders (id, name, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        [f.id, f.name, (maxRow[0]?.m ?? 0) + 1, f.createdAt, f.createdAt]
+      );
+      return { id: f.id, name: f.name };
+    },
+
+    async renameFolder(id, name) {
+      await (await db()).execute("UPDATE folders SET name = ?, updated_at = ? WHERE id = ?", [name.trim(), nowIso(), id]);
+    },
+
+    async removeFolder(id) {
+      const d = await db();
+      const t = nowIso();
+      await d.execute("UPDATE folders SET deleted_at = ?, updated_at = ? WHERE id = ?", [t, t, id]);
+      // 文章回到未分类，不随文件夹删除
+      await d.execute("UPDATE articles SET folder_id = NULL, updated_at = ? WHERE folder_id = ?", [t, id]);
+    },
+
+    async setArticleFolder(articleId, folderId) {
+      await (await db()).execute("UPDATE articles SET folder_id = ?, updated_at = ? WHERE id = ?", [
+        folderId,
+        nowIso(),
+        articleId,
+      ]);
+    },
+
     async listActivity(): Promise<ActivityDay[]> {
       const d = await db();
       const arts = await d.select<{ created_at: string; learned_at: string | null }[]>(
@@ -376,26 +421,32 @@ export function createSqliteRepo(): AppRepo {
 
     async exportAll(): Promise<BackupData> {
       const d = await db();
-      const [articles, notes, vocabulary, vocab_sources] = await Promise.all([
+      const [articles, notes, vocabulary, vocab_sources, folders] = await Promise.all([
         d.select<Record<string, unknown>[]>("SELECT * FROM articles"),
         d.select<Record<string, unknown>[]>("SELECT * FROM notes"),
         d.select<Record<string, unknown>[]>("SELECT * FROM vocabulary"),
         d.select<Record<string, unknown>[]>("SELECT * FROM vocab_sources"),
+        d.select<Record<string, unknown>[]>("SELECT * FROM folders"),
       ]);
-      return { version: 1, exportedAt: nowIso(), articles, notes, vocabulary, vocab_sources };
+      return { version: 1, exportedAt: nowIso(), articles, notes, vocabulary, vocab_sources, folders };
     },
 
     async importAll(data, mode: ImportMode) {
       assertBackupShape(data);
       const d = await db();
       if (mode === "overwrite") {
-        // 先清子表再清主表（无级联约束）
+        // 先清子表再清主表；folders 在 articles 之后清（articles.folder_id 引用它）
         await d.execute("DELETE FROM vocab_sources");
         await d.execute("DELETE FROM notes");
         await d.execute("DELETE FROM vocabulary");
         await d.execute("DELETE FROM articles");
+        await d.execute("DELETE FROM folders");
       }
       const ignore = mode === "merge";
+      for (const r of data.folders ?? []) {
+        const { sql, params } = insertRow("folders", FOLDER_COLS, r, ignore);
+        await d.execute(sql, params);
+      }
       for (const r of data.articles) {
         const { sql, params } = insertRow("articles", ARTICLE_COLS, r, ignore);
         await d.execute(sql, params);
@@ -418,8 +469,9 @@ export function createSqliteRepo(): AppRepo {
 
 const ARTICLE_COLS = [
   "id", "title", "subtitle", "content", "status", "word_count",
-  "created_at", "updated_at", "learned_at", "deleted_at",
+  "created_at", "updated_at", "learned_at", "deleted_at", "folder_id",
 ];
+const FOLDER_COLS = ["id", "name", "sort_order", "created_at", "updated_at", "deleted_at"];
 const NOTE_COLS = [
   "id", "article_id", "paragraph_index", "start_offset", "end_offset",
   "selected_text", "note_text", "style", "quote_prefix", "quote_suffix",

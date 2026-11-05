@@ -12,10 +12,13 @@ function deriveTitle(content: string): string {
 
 export default function ArticleEditor({
   article,
+  folderId,
   onClose,
   onSaved,
 }: {
   article: Article | null;
+  /** 新建文章落入的文件夹（v1.6，文章库当前选中分类） */
+  folderId?: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -42,7 +45,7 @@ export default function ArticleEditor({
       } else {
         let t = title.trim();
         if (!t) t = deriveTitle(content);
-        await repo.create({ title: t || "无标题", subtitle, content });
+        await repo.create({ title: t || "无标题", subtitle, content, folderId: folderId ?? null });
       }
       onSaved();
     } catch (e) {
