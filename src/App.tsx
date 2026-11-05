@@ -67,7 +67,7 @@ export default function App() {
             {n.key === "review" && dueCount > 0 && <span className="nav-badge">{dueCount}</span>}
           </button>
         ))}
-        <div className="side-foot">v1.4 · FSRS 复习 + 词典 + 快照</div>
+        <div className="side-foot">v1.6 · FSRS 复习 + 词典 + AI 助手</div>
       </aside>
       <main
         className="main"
@@ -93,6 +93,7 @@ export default function App() {
             focusNoteId={view.focusNoteId}
             onBack={() => setView({ name: "library" })}
             onNavigate={(nextId) => setView({ name: "reader", id: nextId })}
+            onOpenSettings={() => setView({ name: "settings" })}
           />
         )}
         {view.name === "vocab" && (

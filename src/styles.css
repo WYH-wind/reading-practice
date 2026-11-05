@@ -68,8 +68,11 @@ body {
 .main { flex: 1; min-width: 0; overflow: auto; padding: 30px 36px 44px; }
 .main-inner { max-width: 1020px; margin: 0 auto; }
 
+/* v1.6 阅读页铺满主区宽度（去掉居中造成的两侧留白），正文仍限 84ch 保证可读性 */
+.reader-inner { max-width: none; }
+
 /* ---- 阅读页 ---- */
-/* 阅读正文限宽 76ch（v1.2.1 反馈：拉宽内容、减少留白），学习模式不再居中 */
+/* 阅读正文限宽 76ch（v1.2.1 反馈：拉宽内容、减少留白）；v1.6 起学习/查看模式均左对齐 */
 .reader-cols { display: flex; gap: 28px; align-items: flex-start; }
 .reader-cols.mode-view .reader-body { flex: 1; min-width: 0; max-width: none; }
 
@@ -257,9 +260,8 @@ body {
 .nc-actions button.danger { color: var(--danger); }
 
 /* ---- M3 双模式与右侧笔记面板（设计方案 4.3）---- */
-/* 学习模式正文在限宽容器内居中（设计方案 5.5），与网页端/桌面端观感一致 */
+/* v1.6：正文不再居中（去左侧空白），学习/查看模式统一左对齐 */
 .reader-cols { display: flex; gap: 28px; align-items: flex-start; }
-.reader-cols.mode-study { justify-content: center; }
 
 /* 左侧段落锚点栏（v1.3，设计方案 4.3 锚点） */
 /* v1.5.1：段落锚点仅保留序号（预览文字移到 hover title） */
@@ -697,11 +699,12 @@ kbd {
 .snap-item button:hover { border-color: var(--primary); color: var(--primary); }
 .ai-fields { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
 .ai-fields label { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); }
-.ai-fields input {
+.ai-fields input,
+.ai-fields select {
   height: 32px; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--fill); padding: 0 10px; font-family: inherit; font-size: 13px; color: var(--ink);
 }
-.ai-fields input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+.ai-fields input:focus, .ai-fields select:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
 
 /* ---- 统计/词汇库 v1.4 增量 ---- */
 .stat-due { margin-bottom: 10px; font-size: 13.5px; color: var(--flower); }
@@ -724,3 +727,74 @@ kbd {
 }
 .check-row input { margin-top: 3px; accent-color: var(--primary); }
 .check-row b { color: var(--ink); }
+
+/* ---- v1.6 右侧 AI 助手面板（阅读页） ---- */
+.ai-copilot {
+  width: 340px; flex: none; margin-left: auto;
+  position: sticky; top: 0;
+  height: calc(100vh - 100px);
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px;
+}
+.aip-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
+.aip-title { font-size: 13px; font-weight: 600; color: var(--ink2); }
+.aip-head-actions { margin-left: auto; display: flex; gap: 2px; }
+.aip-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 4px 2px;
+}
+.aip-hint {
+  font-size: 13px; color: var(--ink2); line-height: 1.7;
+  background: var(--surface); border: 1px dashed var(--line); border-radius: 10px;
+  padding: 10px 12px;
+}
+.aip-msg { display: flex; flex-direction: column; gap: 3px; }
+.aip-role { font-size: 11px; color: var(--ink2); padding-left: 4px; }
+.aip-text {
+  font-size: 13.5px; line-height: 1.65; color: var(--ink);
+  white-space: pre-wrap; word-break: break-word;
+  border-radius: 10px; padding: 8px 11px;
+  user-select: text; cursor: text;
+}
+.aip-user .aip-text { background: var(--note-soft); }
+.aip-ai .aip-text { background: var(--surface); border: 1px solid var(--line); }
+.aip-cursor {
+  display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px;
+  background: var(--ink2); animation: aip-blink 0.9s steps(1) infinite;
+}
+@keyframes aip-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .aip-cursor { animation: none; }
+}
+.aip-error {
+  font-size: 12.5px; line-height: 1.6; color: var(--danger);
+  background: var(--flower-soft); border-radius: 8px; padding: 8px 10px;
+  white-space: pre-wrap; word-break: break-word;
+}
+.aip-input-row { display: flex; align-items: flex-end; gap: 8px; }
+.aip-input {
+  flex: 1; min-height: 56px; max-height: 140px; resize: none;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--fill); padding: 8px 10px;
+  font-family: inherit; font-size: 13.5px; line-height: 1.5; color: var(--ink);
+}
+.aip-input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+.aip-send { flex: none; }
+.aip-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  font-size: 13.5px; line-height: 1.7; color: var(--ink2); padding: 10px 4px;
+}
+.aip-empty p { margin: 0; }
+.aip-empty-sub { font-size: 12.5px; }
+
+/* 窄屏：AI 面板降级为全宽块，不与正文并排 */
+@media (max-width: 1100px) {
+  .ai-copilot {
+    width: 100%; height: auto; max-height: 60vh;
+    position: static; margin-left: 0;
+    flex-basis: 100%;
+  }
+  .reader-cols { flex-wrap: wrap; }
+}

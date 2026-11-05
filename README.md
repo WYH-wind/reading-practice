@@ -68,6 +68,12 @@ npm run tauri build     # 打包 阅读练习.app / .dmg（日常使用建议直
   - **词汇库复习进度**：列表显示「今日到期 / N 天后复习 / 待首次复习」+ 🌱 记忆稳定（间隔 ≥30 天）标记
   - 渲染管线改为幂等重放（先恢复干净块再整体包裹，多次重渲染不叠加）；设置页新增「阅读体验」开关区，切换即时生效
   - 验证脚本：`node scripts/highlight.test.ts`（11 项：词边界/短语优先/特殊字符/低频阈值）
+- [x] **v1.6 查词发音配置 + 阅读页 AI 助手**（2026-11-04，按第三轮使用反馈）
+  - **发音修复**：`say` 此前不带语音参数——中文系统的默认语音读英文很怪，且连续点词多个 `say` 进程叠声；现在未配置语音时 Rust 端自动挑英文语音（Samantha/Ava 等优先，`say -v ?` 解析并缓存），朗读前先杀旧进程；`speak_text` 支持指定语音与语速（wpm）
+  - **设置页「查词发音」**：语音下拉只保留标准英语人声（整蛊/机器人/Eloquence 多语变体已过滤，premium/enhanced 排最前、美音 > 英音）+ 语速 + 🔊 试听；未配置时自动挑最佳可用语音（premium > enhanced > compact Samantha）；系统设置 → 辅助功能 → 朗读内容 → 管理语音 下载的 Premium 语音（如 Ava (Premium)）自动置顶并成为默认；浏览器兜底同规则过滤并显式选英文 voice
+  - **阅读页右侧 AI 助手**：常驻对话面板（OpenAI 兼容流式输出、可停止），自动携带本文标题与正文作上下文；对话按文章存 localStorage，J/K 切文章互不串扰；划选工具条新增「🤖 问 AI」（选段预填提问）；顶栏「✨ AI 助手」开合，未配置 Key 时面板显示配置指引并可一键跳设置页
+  - **AI 配置增强**：设置页 AI 区块新增「测试连接」；`lib/ai.ts` 新增流式 chat（SSE 解析，网关返回整块 JSON 时自动降级）
+  - **布局**：阅读页铺满主区宽度、学习模式取消居中——去掉正文左侧空白
 - [ ] **v1.4 后续（未排期）**：跨段标注（随 M5a 迁移）；Quill 退出计划观察中（11.6）
 - [ ] **M5 三端同步**（提案见设计方案第 10 节；建议真实使用 2–4 周后再上）
 
@@ -84,10 +90,10 @@ src/                    React 前端（界面 + 数据层）
   lib/review.ts         FSRS 复习封装（ts-fsrs，设计方案 11.1）
   lib/highlight.ts      词汇提示纯函数（熟悉词/低频词区间，v1.5）
   lib/dict.ts           ECDICT mini 本地词典（点词释义，设计方案 11.2）
-  lib/ai.ts             AI 详解（BYO Key 可插拔，设计方案 11.3）
+  lib/ai.ts             AI 详解 + 阅读页 AI 助手流式对话（BYO Key 可插拔，设计方案 11.3）
   lib/snapshots.ts      每日自动快照（设计方案 11.4）
-  lib/speech.ts         点词发音（macOS say / speechSynthesis）
-  components/           划选工具条 / 词典浮层 / 笔记输入 / 笔记卡片 / 富文本编辑器 / 确认弹窗
+  lib/speech.ts         点词发音（macOS say 语音/语速可配置 / speechSynthesis）
+  components/           划选工具条 / 词典浮层 / 笔记输入 / 笔记卡片 / 富文本编辑器 / AI 助手面板 / 确认弹窗
   pages/                文章库 / 阅读页（双模式 + 页内编辑）/ 每日回顾 / 词汇库 / 日历 / 统计 / 设置
 scripts/                锚定 / HTML / 复习验证脚本 + 词典构建（build-dict.mjs）
 public/dict-mini.json   ECDICT mini 词典数据（5.4MB，scripts/build-dict.mjs 生成，MIT）

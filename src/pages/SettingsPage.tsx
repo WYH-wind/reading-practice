@@ -3,7 +3,8 @@ import { repo } from "../db";
 import { isTauri } from "../db/env";
 import { saveTextFile, pickTextFile } from "../lib/fileio";
 import { buildVocabCsv, parseBackup } from "../lib/backup";
-import { aiConfig, aiConfigured, setAiConfig, type AiConfig } from "../lib/ai";
+import { aiConfig, aiConfigured, setAiConfig, aiTestConnection, type AiConfig } from "../lib/ai";
+import { ttsConfig, setTtsConfig, listVoices, speakWord, type TtsConfig, type VoiceOption } from "../lib/speech";
 import { lastSnapshotAt, listSnapshots, manualSnapshot, readSnapshot, type SnapshotInfo } from "../lib/snapshots";
 import { useConfirm } from "../components/Confirm";
 import { fmtDateTime } from "../fmt";
@@ -24,6 +25,10 @@ export default function SettingsPage() {
   const [dbPath, setDbPath] = useState("");
   const [snapshots, setSnapshots] = useState<SnapshotInfo[] | null>(null);
   const [ai, setAi] = useState<AiConfig>(() => aiConfig());
+  const [tts, setTts] = useState<TtsConfig>(() => ttsConfig());
+  const [voices, setVoices] = useState<VoiceOption[] | null>(null);
+  const [voicesStatus, setVoicesStatus] = useState("");
+  const [aiTest, setAiTest] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
@@ -42,9 +47,47 @@ export default function SettingsPage() {
     })();
   }, []);
 
+  // 可选语音列表：speechSynthesis 的 voices 异步加载，晚一点再取
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      let list = await listVoices();
+      if (!alive) return;
+      if (!isTauri && list.length === 0 && "speechSynthesis" in window) {
+        await new Promise((r) => setTimeout(r, 400));
+        if (!alive) return;
+        list = await listVoices();
+      }
+      setVoices(list);
+      if (list.length === 0) setVoicesStatus("未能读取语音列表（桌面端需要 macOS `say` 可用）。");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   function updateAi(patch: Partial<AiConfig>) {
     setAiConfig(patch);
     setAi(aiConfig());
+    setAiTest(null);
+  }
+
+  function updateTts(patch: Partial<TtsConfig>) {
+    setTtsConfig(patch);
+    setTts(ttsConfig());
+  }
+
+  async function testTts() {
+    await speakWord("The quick brown fox jumps over the lazy dog.");
+  }
+
+  async function runAiTest() {
+    setAiTest({ kind: "ok", text: "测试中…" });
+    try {
+      setAiTest({ kind: "ok", text: await aiTestConnection() });
+    } catch (e) {
+      setAiTest({ kind: "err", text: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   /** 阅读体验开关（v1.5）：写 localStorage 并广播，阅读页监听后即时重放 */
@@ -226,7 +269,7 @@ export default function SettingsPage() {
       <section className="settings-section">
         <h3 className="stat-h3">AI 助手（BYO Key，可选项）</h3>
         <p className="settings-desc">
-          填入 OpenAI 兼容端点后，点词浮层出现「✨ AI 详解」。
+          填入 OpenAI 兼容端点后，阅读页右侧出现「✨ AI 助手」对话面板，点词浮层出现「✨ AI 详解」，划选工具条出现「🤖 问 AI」。
           支持 OpenAI / DeepSeek / Moonshot / 本地 Ollama；<b>不填则完全不联网</b>，核心功能不受影响。
           Key 只保存在本机（localStorage），不进备份与同步。
         </p>
@@ -259,9 +302,62 @@ export default function SettingsPage() {
             />
           </label>
         </div>
-        <p className="stat-muted">
-          {aiConfigured() ? "AI 已启用：阅读页点词 → 「✨ AI 详解」。" : "当前未配置：AI 入口已隐藏。"}
+        <div className="settings-actions">
+          <button className="btn" onClick={runAiTest} disabled={!aiConfigured()}>
+            测试连接
+          </button>
+        </div>
+        <p className={"settings-status " + (aiTest ? (aiTest.kind === "ok" ? "ok" : "err") : "")}>
+          {aiTest
+            ? aiTest.text
+            : aiConfigured()
+              ? "AI 已启用：阅读页右侧「AI 助手」+ 点词「✨ AI 详解」。"
+              : "当前未配置：AI 入口已隐藏。"}
         </p>
+      </section>
+
+      <section className="settings-section">
+        <h3 className="stat-h3">查词发音（v1.6）</h3>
+        <p className="settings-desc">
+          点词朗读的语音与语速。桌面端走 macOS 本地 <code>say</code>（离线零成本）；列表只保留标准英语人声
+          （整蛊/机器人语音已过滤，premium/enhanced 排最前）。想更接近真人，可在
+          系统设置 → 辅助功能 → 朗读内容 → 管理语音 里下载 Premium 语音（推荐美音 Ava (Premium)，约 100–300MB），
+          下载后自动出现在列表最上方并成为默认。浏览器开发模式走系统 Web 语音。
+        </p>
+        <div className="ai-fields">
+          <label>
+            <span>语音</span>
+            <select
+              value={tts.voice}
+              onChange={(e) => updateTts({ voice: e.target.value })}
+            >
+              <option value="">自动（最佳可用英语语音）</option>
+              {(voices ?? []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>语速（词/分）</span>
+            <input
+              type="number"
+              min={100}
+              max={300}
+              step={5}
+              placeholder="系统默认（约 175）"
+              value={tts.rate > 0 ? tts.rate : ""}
+              onChange={(e) => updateTts({ rate: Number(e.target.value) || 0 })}
+            />
+          </label>
+        </div>
+        <div className="settings-actions">
+          <button className="btn" onClick={testTts}>
+            🔊 试听
+          </button>
+          {voicesStatus && <span className="stat-muted" style={{ alignSelf: "center" }}>{voicesStatus}</span>}
+        </div>
       </section>
 
       <section className="settings-section">

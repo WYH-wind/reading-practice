@@ -10,8 +10,10 @@ import NoteComposer from "../components/NoteComposer";
 import NoteCard from "../components/NoteCard";
 import DictPopup, { type DictPopupState } from "../components/DictPopup";
 import RichEditor from "../components/RichEditor";
+import AiCopilot from "../components/AiCopilot";
 import { ensureDict, dictReady, lookupDict } from "../lib/dict";
 import { buildVocabRegex, findVocabRanges, findRareRanges, makeRareChecker, paraLabels } from "../lib/highlight";
+import { aiConfigured } from "../lib/ai";
 import { useConfirm } from "../components/Confirm";
 
 type ReaderMode = "study" | "view";
@@ -165,11 +167,13 @@ export default function ReaderPage({
   focusNoteId,
   onBack,
   onNavigate,
+  onOpenSettings,
 }: {
   id: string;
   focusNoteId?: string;
   onBack: () => void;
   onNavigate?: (id: string) => void;
+  onOpenSettings: () => void;
 }) {
   const [article, setArticle] = useState<Article | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -198,6 +202,24 @@ export default function ReaderPage({
   const [reanchor, setReanchor] = useState<{ noteId: string; term: string } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
+
+  // ===== v1.6 右侧 AI 助手面板：开合状态记忆；划选「问 AI」经 draft 预填提问 =====
+  const copilotKey = "rp.ai.copilot";
+  const [copilotOpen, setCopilotOpen] = useState(() => localStorage.getItem(copilotKey) !== "0");
+  const [copilotDraft, setCopilotDraft] = useState<string | null>(null);
+
+  function toggleCopilot() {
+    setCopilotOpen((o) => {
+      localStorage.setItem(copilotKey, o ? "0" : "1");
+      return !o;
+    });
+  }
+
+  function askAi(text: string) {
+    localStorage.setItem(copilotKey, "1");
+    setCopilotOpen(true);
+    setCopilotDraft(`请结合上下文讲解这段：\n「${text}」`);
+  }
 
   // ===== v1.5 阅读体验包（设计方案 11.8）：熟悉词淡高亮 + 低频词提示 =====
   const [vocabTerms, setVocabTerms] = useState<string[]>([]);
@@ -903,7 +925,7 @@ export default function ReaderPage({
   const badgeLabel = derived === "learned" ? "已学" : derived === "learning" ? "学习中" : "未学";
 
   return (
-    <div className="main-inner">
+    <div className="main-inner reader-inner">
       <div className="reader-topbar">
         <button className="btn btn-ghost" onClick={onBack}>
           ← 返回
@@ -921,6 +943,9 @@ export default function ReaderPage({
             </span>
             <button className="btn" onClick={toggleLearned}>
               {article.status === "learned" ? "取消已学" : "标记已学"}
+            </button>
+            <button className="btn" onClick={toggleCopilot} title="右侧 AI 助手面板（设置页可配置模型）">
+              {copilotOpen ? "收起 AI" : "✨ AI 助手"}
             </button>
             {anchoredNotes.length > 0 && (
               <button className="btn" onClick={exportNotesMd} title="本文笔记导出 Markdown">
@@ -1064,12 +1089,25 @@ export default function ReaderPage({
             )}
           </aside>
         )}
+        {copilotOpen && (
+          <AiCopilot
+            key={id}
+            title={article.title}
+            subtitle={article.subtitle || undefined}
+            bodyText={paras.join("\n\n")}
+            storageKey={`rp.ai.chat.${id}`}
+            draft={copilotDraft}
+            onDraftConsumed={() => setCopilotDraft(null)}
+            onClose={toggleCopilot}
+            onOpenSettings={onOpenSettings}
+          />
+        )}
           </div>
         </>
       )}
       <p className="reader-tip">
         {mode === "study"
-          ? "双击单词查词典（🔊 发音 · 一键收录）；划选文字：🔍 释义 · ✏️ 写笔记 · 🖍 高亮；左侧段落锚点可快速跳转。"
+          ? "双击单词查词典（🔊 发音 · 一键收录）；划选文字：🔍 释义 · ✏️ 写笔记 · 🖍 高亮 · 🤖 问 AI；左侧段落锚点跳转，右侧 AI 助手可就本文对话。"
           : "查看模式：双击单词仍可查词典；hover 列表项或正文标注互相定位，点击列表项跳转闪烁。"}
       </p>
 
@@ -1080,6 +1118,7 @@ export default function ReaderPage({
           onNote={openNoteComposer}
           onHighlight={highlightSelection}
           onDefine={defineSelection}
+          onAskAi={aiConfigured() ? () => { const t = sel.text; setSel(null); askAi(t); } : undefined}
         />
       )}
       {sel && !composer && mode === "study" && reanchor && (
