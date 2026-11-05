@@ -295,8 +295,9 @@ export function createSqliteRepo(): AppRepo {
         due_at: string | null;
         fsrs_card: string | null;
       }[]>("SELECT * FROM vocabulary WHERE deleted_at IS NULL");
-      const sourceRows = await d.select<
-        (VocabSourceRef & { vocab_id: string })[]>(
+      // SQL 列为 snake_case：显式映射成 VocabSourceRef（此前直接断言类型，运行时字段全 undefined，
+      // 复习/词汇库渲染 noteText.trim 即崩 → 整页空白）
+      const sourceRows = await d.select<Record<string, unknown>[]>(
         `SELECT vs.vocab_id, vs.note_id,
                 n.article_id, n.selected_text, n.note_text, n.style,
                 n.paragraph_index, n.start_offset, n.end_offset,
@@ -309,10 +310,22 @@ export function createSqliteRepo(): AppRepo {
       );
       const byVocab = new Map<string, VocabSourceRef[]>();
       for (const row of sourceRows) {
-        const { vocab_id, ...ref } = row;
-        const list = byVocab.get(vocab_id) ?? [];
+        const ref: VocabSourceRef = {
+          noteId: String(row.note_id),
+          articleId: String(row.article_id),
+          articleTitle: String(row.article_title ?? ""),
+          articleDate: String(row.article_date ?? ""),
+          selectedText: String(row.selected_text ?? ""),
+          noteText: String(row.note_text ?? ""),
+          style: row.style === "highlight" ? "highlight" : "underline",
+          paragraphIndex: Number(row.paragraph_index ?? 0),
+          startOffset: Number(row.start_offset ?? 0),
+          endOffset: Number(row.end_offset ?? 0),
+          noteDate: String(row.note_date ?? ""),
+        };
+        const list = byVocab.get(String(row.vocab_id)) ?? [];
         list.push(ref);
-        byVocab.set(vocab_id, list);
+        byVocab.set(String(row.vocab_id), list);
       }
       return vocabRows.map((v) => ({
         id: v.id,
