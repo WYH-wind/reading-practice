@@ -201,6 +201,7 @@ export default function SettingsPage() {
       <h2 className="page-h2">设置</h2>
       <p className="page-sub">数据安全与备份（设计方案 4.7）· 导出是一等公民</p>
 
+      <div className="settings-grid">
       <section className="settings-section">
         <h3 className="stat-h3">备份与恢复</h3>
         <p className="settings-desc">
@@ -409,6 +410,7 @@ export default function SettingsPage() {
           <code className="db-path">{dbPath || "读取中…"}</code>
         </p>
       </section>
+      </div>
 
       {status && <p className={"settings-status " + (status.kind === "ok" ? "ok" : "err")}>{status.text}</p>}
       {dialog}

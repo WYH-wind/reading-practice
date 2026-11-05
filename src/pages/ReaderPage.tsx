@@ -17,6 +17,10 @@ import { aiConfigured } from "../lib/ai";
 import { useConfirm } from "../components/Confirm";
 
 type ReaderMode = "study" | "view";
+/** 右侧栏：笔记 / AI 双 tab，off = 收起整个右栏（正文铺满） */
+type SideTab = "notes" | "ai" | "off";
+
+const SIDE_KEY = "reading-practice.readerSide";
 
 /** 从 selection 捕获的快照：后续保存/渲染都以此为据，不依赖存活选区 */
 interface SelectionSnapshot {
@@ -188,6 +192,29 @@ export default function ReaderPage({
   const [mode, setMode] = useState<ReaderMode>(() =>
     localStorage.getItem(modeKey) === "view" ? "view" : "study"
   );
+  // 右侧栏（笔记 / AI 双 tab + 可整体收起）：记忆用户选择；首次按模式给默认 tab
+  const [side, setSide] = useState<SideTab>(() => {
+    const saved = localStorage.getItem(SIDE_KEY);
+    if (saved === "notes" || saved === "ai" || saved === "off") return saved;
+    return localStorage.getItem(modeKey) === "view" ? "notes" : "ai";
+  });
+  const lastSideRef = useRef<"notes" | "ai">("ai");
+  useEffect(() => {
+    localStorage.setItem(SIDE_KEY, side);
+    if (side !== "off") lastSideRef.current = side;
+  }, [side]);
+
+  function toggleSide() {
+    setSide((s) => (s === "off" ? lastSideRef.current : "off"));
+  }
+
+  const [copilotDraft, setCopilotDraft] = useState<string | null>(null);
+
+  function askAi(text: string) {
+    setSide("ai");
+    setCopilotDraft(`请结合上下文讲解这段：\n「${text}」`);
+  }
+
   const [linked, setLinked] = useState<string | null>(null); // 查看模式双向联动高亮
   const linkedRef = useRef<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -202,24 +229,6 @@ export default function ReaderPage({
   const [reanchor, setReanchor] = useState<{ noteId: string; term: string } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
-
-  // ===== v1.6 右侧 AI 助手面板：开合状态记忆；划选「问 AI」经 draft 预填提问 =====
-  const copilotKey = "rp.ai.copilot";
-  const [copilotOpen, setCopilotOpen] = useState(() => localStorage.getItem(copilotKey) !== "0");
-  const [copilotDraft, setCopilotDraft] = useState<string | null>(null);
-
-  function toggleCopilot() {
-    setCopilotOpen((o) => {
-      localStorage.setItem(copilotKey, o ? "0" : "1");
-      return !o;
-    });
-  }
-
-  function askAi(text: string) {
-    localStorage.setItem(copilotKey, "1");
-    setCopilotOpen(true);
-    setCopilotDraft(`请结合上下文讲解这段：\n「${text}」`);
-  }
 
   // ===== v1.5 阅读体验包（设计方案 11.8）：熟悉词淡高亮 + 低频词提示 =====
   const [vocabTerms, setVocabTerms] = useState<string[]>([]);
@@ -309,7 +318,7 @@ export default function ReaderPage({
     action();
     if (!localStorage.getItem("reading-practice.kbdhint")) {
       localStorage.setItem("reading-practice.kbdhint", "1");
-      setHint(`刚才是快捷键 ${label}。全部：S 高亮 · N 笔记 · E 面板 · J/K 切换文章 · Esc 收起（设置页可查）`);
+      setHint(`刚才是快捷键 ${label}。全部：S 高亮 · N 笔记 · E 模式 · J/K 切换文章 · Esc 收起（设置页可查）`);
       window.setTimeout(() => setHint(null), 5000);
     }
   }
@@ -930,6 +939,15 @@ export default function ReaderPage({
         <button className="btn btn-ghost" onClick={onBack}>
           ← 返回
         </button>
+        <span className="reader-navbtns">
+          <button className="btn" onClick={() => navArticle(-1)} title="上一篇（K）" aria-label="上一篇">
+            ‹
+          </button>
+          <button className="btn" onClick={() => navArticle(1)} title="下一篇（J）" aria-label="下一篇">
+            ›
+          </button>
+        </span>
+        <span className="reader-crumb">{article.title}</span>
         <span className="spacer" />
         {!editing && (
           <>
@@ -944,31 +962,14 @@ export default function ReaderPage({
             <button className="btn" onClick={toggleLearned}>
               {article.status === "learned" ? "取消已学" : "标记已学"}
             </button>
-            <button className="btn" onClick={toggleCopilot} title="右侧 AI 助手面板（设置页可配置模型）">
-              {copilotOpen ? "收起 AI" : "✨ AI 助手"}
+            <button className="btn" onClick={toggleSide} title="右侧栏：笔记列表 + AI 助手">
+              {side === "off" ? "▤ 边栏" : "▤ 收起边栏"}
             </button>
-            {anchoredNotes.length > 0 && (
-              <button className="btn" onClick={exportNotesMd} title="本文笔记导出 Markdown">
-                导出笔记
-              </button>
-            )}
           </>
         )}
         <button className="btn btn-primary" onClick={editing ? () => void tryExitEdit() : startEdit}>
           {editing ? "退出编辑" : "✏️ 编辑"}
         </button>
-      </div>
-      <div className="reader-head">
-        <div className="reader-info">
-          <h2 className="reader-title">{article.title}</h2>
-          {article.subtitle && <div className="reader-subtitle">{article.subtitle}</div>}
-          <div className="reader-meta">
-            <span>{fmtDate(article.createdAt)} 录入</span>
-            <span className={"badge " + badgeCls}>{badgeLabel}</span>
-            <span>{article.wordCount.toLocaleString()} 词</span>
-            {anchoredNotes.length > 0 && <span>{anchoredNotes.length} 条笔记</span>}
-          </div>
-        </div>
       </div>
       {error && <p className="form-error">{error}</p>}
       {reanchor && (
@@ -1009,25 +1010,43 @@ export default function ReaderPage({
           </div>
         </div>
       ) : (
-        <>
-          <div className={"reader-cols " + (mode === "view" ? "mode-view" : "mode-study")}>
-            {mode === "study" && blocks.length > 0 && (
-              <aside className="para-rail" aria-label="段落锚点">
-                <div className="pr-head">段落</div>
-                <div className="pr-list">
-                  {blocks.map((b, i) => (
-                    <button
-                      key={i}
-                      className={"pr-item" + (b.tag !== "p" ? " pr-heading" : "")}
-                      onClick={() => scrollToPara(i)}
-                      title={b.text.slice(0, 60) || "（空段落）"}
-                    >
-                      {labels[i] ?? i + 1}
-                    </button>
-                  ))}
+        <div className="reader-cols">
+          {mode === "study" && blocks.length > 0 && (
+            <aside className="para-rail" aria-label="段落锚点">
+              <div className="pr-list">
+                {blocks.map((b, i) => (
+                  <button
+                    key={i}
+                    className={"pr-item" + (b.tag !== "p" ? " pr-heading" : "")}
+                    onClick={() => scrollToPara(i)}
+                    title={b.text.slice(0, 60) || "（空段落）"}
+                  >
+                    {labels[i] ?? i + 1}
+                  </button>
+                ))}
+              </div>
+            </aside>
+          )}
+          <div className="reader-body-col">
+            <div className="reader-head">
+              <div className="reader-info">
+                <h2 className="reader-title">{article.title}</h2>
+                {article.subtitle && <div className="reader-subtitle">{article.subtitle}</div>}
+                <div className="reader-meta">
+                  <span>{fmtDate(article.createdAt)} 录入</span>
+                  <span className={"badge " + badgeCls}>{badgeLabel}</span>
+                  <span>{article.wordCount.toLocaleString()} 词</span>
+                  <button
+                    className="meta-btn"
+                    onClick={() => setSide("notes")}
+                    title="在右侧栏查看本文笔记列表"
+                  >
+                    {anchoredNotes.length} 条笔记
+                    {orphanNotes.length > 0 ? ` · ${orphanNotes.length} 条未定位` : ""}
+                  </button>
                 </div>
-              </aside>
-            )}
+              </div>
+            </div>
             <div
               className="reader-body"
               ref={bodyRef}
@@ -1038,78 +1057,112 @@ export default function ReaderPage({
             >
               {blocks.map((b, i) => renderBlock(b, i))}
             </div>
+          </div>
 
-        {mode === "view" && (
-          <aside className="note-panel">
-            <div className="np-head">本文笔记 · 共 {anchoredNotes.length} 条</div>
-            {anchoredNotes.length === 0 && (
-              <p className="np-empty">还没有笔记。切回「学习」模式划选文字即可创建。</p>
-            )}
-            {anchoredNotes.map((n) => (
-              <button
-                key={n.id}
-                className={"np-item" + (linked === n.id ? " np-item-active" : "")}
-                data-panel-note={n.id}
-                onMouseEnter={() => linkToNote(n.id, true)}
-                onMouseLeave={clearLink}
-                onClick={() => locateNote(n.id)}
-              >
-                <span className={"np-style " + (n.style === "highlight" ? "hl" : "ul")} aria-hidden />
-                <span className="np-body">
-                  <span className="np-term">{n.selectedText}</span>
-                  {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
-                  <span className="np-meta">
-                    {fmtDateTime(n.createdAt)} · {n.style === "highlight" ? "高亮" : "划线笔记"}
-                  </span>
-                </span>
-              </button>
-            ))}
-            {orphanNotes.length > 0 && (
-              <div className="np-orphans">
-                <div className="np-head">未定位 · {orphanNotes.length} 条</div>
-                <p className="np-empty">正文修改后未能重新定位的笔记。</p>
-                {orphanNotes.map((n) => (
-                  <div key={n.id} className="np-item np-orphan">
-                    <span className="np-body">
-                      <span className="np-term">{n.selectedText}</span>
-                      {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
-                      <span className="np-meta">{fmtDateTime(n.createdAt)}</span>
-                    </span>
-                    <span className="np-orphan-actions">
-                      <button className="np-del" onClick={() => startReanchor(n)}>
-                        重新定位
-                      </button>
-                      <button className="np-del" onClick={() => deleteNoteById(n.id)}>
-                        删除
+          {side !== "off" && (
+            <aside className="reader-side" aria-label="笔记与 AI 助手">
+              <div className="rs-tabs" role="tablist" aria-label="右侧栏面板">
+                <button
+                  role="tab"
+                  aria-selected={side === "notes"}
+                  className={"rs-tab" + (side === "notes" ? " active" : "")}
+                  onClick={() => setSide("notes")}
+                >
+                  📝 笔记
+                  {anchoredNotes.length > 0 && <span className="rs-count">{anchoredNotes.length}</span>}
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={side === "ai"}
+                  className={"rs-tab" + (side === "ai" ? " active" : "")}
+                  onClick={() => setSide("ai")}
+                >
+                  ✨ AI 助手
+                </button>
+              </div>
+
+              <div className="rs-pane" hidden={side !== "notes"}>
+                {anchoredNotes.length > 0 && (
+                  <div className="rs-notes-head">
+                    <span className="rs-notes-title">本文笔记 · 共 {anchoredNotes.length} 条</span>
+                    <span className="rs-notes-actions">
+                      <button className="rs-note-btn" onClick={exportNotesMd} title="导出为 Markdown 文件">
+                        ⬇ 导出
                       </button>
                     </span>
                   </div>
-                ))}
+                )}
+                <div className="rs-notes">
+                  {anchoredNotes.length === 0 && orphanNotes.length === 0 ? (
+                    <p className="np-empty">
+                      {mode === "study"
+                        ? "还没有笔记。划选正文文字可写划线笔记、🖍 高亮、🔍 释义或 🤖 问 AI；双击单词直接查词典。"
+                        : "还没有笔记。切回「学习」模式划选文字即可创建。"}
+                    </p>
+                  ) : (
+                    <>
+                      {anchoredNotes.map((n) => (
+                        <button
+                          key={n.id}
+                          className={"np-item" + (linked === n.id ? " np-item-active" : "")}
+                          data-panel-note={n.id}
+                          onMouseEnter={() => linkToNote(n.id, true)}
+                          onMouseLeave={clearLink}
+                          onClick={() => locateNote(n.id)}
+                        >
+                          <span className={"np-style " + (n.style === "highlight" ? "hl" : "ul")} aria-hidden />
+                          <span className="np-body">
+                            <span className="np-term">{n.selectedText}</span>
+                            {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
+                            <span className="np-meta">
+                              {fmtDateTime(n.createdAt)} · {n.style === "highlight" ? "高亮" : "划线笔记"}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                      {orphanNotes.length > 0 && (
+                        <div className="np-orphans">
+                          <div className="rs-notes-title">未定位 · {orphanNotes.length} 条</div>
+                          <p className="np-empty">正文修改后未能重新定位的笔记。</p>
+                          {orphanNotes.map((n) => (
+                            <div key={n.id} className="np-item np-orphan">
+                              <span className="np-body">
+                                <span className="np-term">{n.selectedText}</span>
+                                {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
+                                <span className="np-meta">{fmtDateTime(n.createdAt)}</span>
+                              </span>
+                              <span className="np-orphan-actions">
+                                <button className="np-del" onClick={() => startReanchor(n)}>
+                                  重新定位
+                                </button>
+                                <button className="np-del" onClick={() => deleteNoteById(n.id)}>
+                                  删除
+                                </button>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            )}
-          </aside>
-        )}
-        {copilotOpen && (
-          <AiCopilot
-            key={id}
-            title={article.title}
-            subtitle={article.subtitle || undefined}
-            bodyText={paras.join("\n\n")}
-            storageKey={`rp.ai.chat.${id}`}
-            draft={copilotDraft}
-            onDraftConsumed={() => setCopilotDraft(null)}
-            onClose={toggleCopilot}
-            onOpenSettings={onOpenSettings}
-          />
-        )}
-          </div>
-        </>
+
+              <AiCopilot
+                key={id}
+                hidden={side !== "ai"}
+                title={article.title}
+                subtitle={article.subtitle || undefined}
+                bodyText={paras.join("\n\n")}
+                storageKey={`rp.ai.chat.${id}`}
+                draft={copilotDraft}
+                onDraftConsumed={() => setCopilotDraft(null)}
+                onOpenSettings={onOpenSettings}
+              />
+            </aside>
+          )}
+        </div>
       )}
-      <p className="reader-tip">
-        {mode === "study"
-          ? "双击单词查词典（🔊 发音 · 一键收录）；划选文字：🔍 释义 · ✏️ 写笔记 · 🖍 高亮 · 🤖 问 AI；左侧段落锚点跳转，右侧 AI 助手可就本文对话。"
-          : "查看模式：双击单词仍可查词典；hover 列表项或正文标注互相定位，点击列表项跳转闪烁。"}
-      </p>
 
       {sel && !composer && mode === "study" && !reanchor && (
         <SelectionToolbar

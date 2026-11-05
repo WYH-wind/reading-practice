@@ -19,13 +19,13 @@ type View =
   | { name: "stats" }
   | { name: "settings" };
 
-const NAV: { key: View["name"]; label: string }[] = [
-  { key: "library", label: "文章库" },
-  { key: "review", label: "复习" },
-  { key: "vocab", label: "词汇库" },
-  { key: "calendar", label: "日历" },
-  { key: "stats", label: "统计" },
-  { key: "settings", label: "设置" },
+const NAV: { key: View["name"]; label: string; icon: string }[] = [
+  { key: "library", label: "文章库", icon: "📚" },
+  { key: "review", label: "复习", icon: "🔁" },
+  { key: "vocab", label: "词汇库", icon: "🗂" },
+  { key: "calendar", label: "日历", icon: "📅" },
+  { key: "stats", label: "统计", icon: "📊" },
+  { key: "settings", label: "设置", icon: "⚙️" },
 ];
 
 export default function App() {
@@ -34,7 +34,7 @@ export default function App() {
   const [dueCount, setDueCount] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
 
-  /** 到期词数（导航徽章 + 库页横幅）：启动/每次导航/复习评分后刷新 */
+  /** 到期词数（导航徽章 + 侧栏复习卡）：启动/每次导航/复习评分后刷新 */
   const refreshDue = useCallback(() => {
     repo
       .listVocab()
@@ -51,6 +51,8 @@ export default function App() {
 
   useEffect(() => {
     refreshDue();
+    mainRef.current?.scrollTo({ top: 0 });
+    setShowTop(false);
   }, [view.name, refreshDue]);
 
   return (
@@ -63,11 +65,31 @@ export default function App() {
             className={"nav-item" + (view.name === n.key ? " active" : "")}
             onClick={() => setView({ name: n.key } as View)}
           >
+            <span className="nav-icon" aria-hidden>
+              {n.icon}
+            </span>
             {n.label}
             {n.key === "review" && dueCount > 0 && <span className="nav-badge">{dueCount}</span>}
           </button>
         ))}
-        <div className="side-foot">v1.6 · FSRS 复习 + 词典 + AI 助手</div>
+        {dueCount > 0 ? (
+          <div className="side-task">
+            <div className="st-head">🌸 今日待复习</div>
+            <div className="st-num">
+              {dueCount}
+              <span>词到期</span>
+            </div>
+            <button className="btn btn-primary btn-block" onClick={() => setView({ name: "review" })}>
+              开始回顾
+            </button>
+          </div>
+        ) : (
+          <div className="side-task quiet">
+            <div className="st-head">🌸 今日复习</div>
+            <div className="st-sub">暂无到期词汇，去读一篇文章收录新词吧。</div>
+          </div>
+        )}
+        <div className="side-foot">v1.7 · FSRS 复习 + 词典 + AI 助手</div>
       </aside>
       <main
         className="main"

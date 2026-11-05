@@ -72,9 +72,14 @@ export default function CalendarPage() {
   }, [view]);
 
   const monthLabel = `${view.year} 年 ${view.month + 1} 月`;
+  const monthPrefix = `${view.year}-${pad2(view.month + 1)}`;
   const monthArticleTotal = days
-    .filter((d) => d.date.startsWith(`${view.year}-${pad2(view.month + 1)}`))
+    .filter((d) => d.date.startsWith(monthPrefix))
     .reduce((sum, d) => sum + d.articles, 0);
+  const monthLearnDays = days.filter((d) => d.date.startsWith(monthPrefix) && isLearningDay(d)).length;
+  const monthNotes = days
+    .filter((d) => d.date.startsWith(monthPrefix))
+    .reduce((sum, d) => sum + d.notes, 0);
 
   function shiftMonth(delta: number) {
     setView(({ year, month }) => {
@@ -110,73 +115,97 @@ export default function CalendarPage() {
 
       {error && <p className="form-error">{error}</p>}
 
-      <div className="cal-card">
-        <div className="cal-head">
-          <button className="btn btn-ghost" onClick={() => shiftMonth(-1)} aria-label="上个月">
-            ‹
-          </button>
-          <span className="cal-month">{monthLabel}</span>
-          <button className="btn btn-ghost" onClick={() => shiftMonth(1)} aria-label="下个月">
-            ›
-          </button>
+      <div className="cal-layout">
+        <div className="cal-main">
+          <div className="cal-card">
+            <div className="cal-head">
+              <button className="btn btn-ghost" onClick={() => shiftMonth(-1)} aria-label="上个月">
+                ‹
+              </button>
+              <span className="cal-month">{monthLabel}</span>
+              <button className="btn btn-ghost" onClick={() => shiftMonth(1)} aria-label="下个月">
+                ›
+              </button>
+            </div>
+
+            <div className="cal-grid cal-weekdays">
+              {WEEKDAYS.map((w) => (
+                <span key={w} className="cal-weekday">
+                  {w}
+                </span>
+              ))}
+            </div>
+            <div className="cal-grid">
+              {Array.from({ length: cells.lead }).map((_, i) => (
+                <span key={`b${i}`} className="cal-cell cal-blank" />
+              ))}
+              {cells.list.map(({ day, dateKey }) => {
+                const acts = activityMap.get(dateKey);
+                const isToday = dateKey === today;
+                const hasArticles = !!acts && acts.articles > 0;
+                const hasAny = isLearningDay(acts);
+                if (hasArticles) bloomIndex++;
+                return (
+                  <div
+                    key={dateKey}
+                    className={"cal-cell" + (isToday ? " cal-today" : "")}
+                    onMouseEnter={(e) => showTip(e, dateKey, day)}
+                    onMouseLeave={() => setTip(null)}
+                  >
+                    <span className="cal-day">{day}</span>
+                    {hasArticles ? (
+                      <span className="cal-flower">
+                        <Flower petals={Math.min(acts!.articles, 5)} today={isToday} delay={bloomIndex * 80} />
+                        {acts!.articles > 5 && <span className="cal-over">×{acts!.articles}</span>}
+                      </span>
+                    ) : hasAny ? (
+                      <span className="cal-bud" title="有学习行为（笔记 / 标记已学 / 复习）" />
+                    ) : null}
+                  </div>
+                );
+              })}
+              {Array.from({ length: cells.trailing }).map((_, i) => (
+                <span key={`t${i}`} className="cal-cell cal-blank" />
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div className="cal-grid cal-weekdays">
-          {WEEKDAYS.map((w) => (
-            <span key={w} className="cal-weekday">
-              {w}
+        <aside className="cal-side" aria-label="本月概览">
+          <div className="cal-stat-card">
+            <span className="cal-stat-num">
+              <span className="streak-emoji">🔥</span> {streak} 天
             </span>
-          ))}
-        </div>
-        <div className="cal-grid">
-          {Array.from({ length: cells.lead }).map((_, i) => (
-            <span key={`b${i}`} className="cal-cell cal-blank" />
-          ))}
-          {cells.list.map(({ day, dateKey }) => {
-            const acts = activityMap.get(dateKey);
-            const isToday = dateKey === today;
-            const hasArticles = !!acts && acts.articles > 0;
-            const hasAny = isLearningDay(acts);
-            if (hasArticles) bloomIndex++;
-            return (
-              <div
-                key={dateKey}
-                className={"cal-cell" + (isToday ? " cal-today" : "")}
-                onMouseEnter={(e) => showTip(e, dateKey, day)}
-                onMouseLeave={() => setTip(null)}
-              >
-                <span className="cal-day">{day}</span>
-                {hasArticles ? (
-                  <span className="cal-flower">
-                    <Flower petals={Math.min(acts!.articles, 5)} today={isToday} delay={bloomIndex * 80} />
-                    {acts!.articles > 5 && <span className="cal-over">×{acts!.articles}</span>}
-                  </span>
-                ) : hasAny ? (
-                  <span className="cal-bud" title="有学习行为（笔记 / 标记已学 / 复习）" />
-                ) : null}
-              </div>
-            );
-          })}
-          {Array.from({ length: cells.trailing }).map((_, i) => (
-            <span key={`t${i}`} className="cal-cell cal-blank" />
-          ))}
-        </div>
-        <div className="cal-legend">
-          <span>
-            <svg className="flower flower-legend" viewBox="-30 -30 60 60" aria-hidden>
-              <g transform="rotate(0)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
-              <g transform="rotate(72)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
-              <g transform="rotate(144)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
-              <g transform="rotate(216)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
-              <g transform="rotate(288)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
-              <circle className="flower-core" r="6.5" />
-            </svg>
-            花瓣数 = 当天新增文章数
-          </span>
-          <span>
-            <span className="cal-bud" /> 有学习行为（笔记 / 标记已学 / 复习）
-          </span>
-        </div>
+            <span className="cal-stat-label">连续打卡</span>
+          </div>
+          <div className="cal-stat-card">
+            <span className="cal-stat-num">{monthLearnDays} 天</span>
+            <span className="cal-stat-label">{monthLabel.slice(-5)}有学习行为</span>
+          </div>
+          <div className="cal-stat-card">
+            <span className="cal-stat-num">
+              {monthArticleTotal} 篇 <span style={{ fontWeight: 400, color: "var(--ink2)" }}>· {monthNotes} 条笔记</span>
+            </span>
+            <span className="cal-stat-label">本月新增</span>
+          </div>
+          <div className="cal-legend">
+            <span className="cal-legend-title">图例</span>
+            <span>
+              <svg className="flower flower-legend" viewBox="-30 -30 60 60" aria-hidden>
+                <g transform="rotate(0)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
+                <g transform="rotate(72)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
+                <g transform="rotate(144)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
+                <g transform="rotate(216)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
+                <g transform="rotate(288)"><ellipse className="petal" cx="0" cy="-13" rx="7" ry="13" /></g>
+                <circle className="flower-core" r="6.5" />
+              </svg>
+              花瓣数 = 当天新增文章数
+            </span>
+            <span>
+              <span className="cal-bud" /> 有学习行为（笔记 / 标记已学 / 复习）
+            </span>
+          </div>
+        </aside>
       </div>
 
       {tip && (

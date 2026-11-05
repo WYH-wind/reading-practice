@@ -122,13 +122,13 @@ export default function VocabularyPage({
 
   return (
     <div className="main-inner">
-      <h2 className="page-h2">词汇库</h2>
-      <p className="page-sub">
-        收藏 {favCount} 词 · 已掌握 {masteredCount}
-        {dueCount > 0 && <> · 今日待复习 {dueCount}</>}
-      </p>
-
-      <div className="toolbar">
+      <div className="page-head">
+        <h2 className="page-h2">词汇库</h2>
+        <p className="page-sub">
+          收藏 {favCount} 词 · 已掌握 {masteredCount}
+          {dueCount > 0 && <> · 今日待复习 {dueCount}</>}
+        </p>
+        <span className="spacer" />
         <span className="input">
           <span aria-hidden>🔍</span>
           <input placeholder="搜索词条" value={query} onChange={(e) => setQuery(e.target.value)} />

@@ -42,7 +42,7 @@ export default function AiCopilot({
   storageKey,
   draft,
   onDraftConsumed,
-  onClose,
+  hidden = false,
   onOpenSettings,
 }: {
   title: string;
@@ -51,7 +51,8 @@ export default function AiCopilot({
   storageKey: string;
   draft: string | null;
   onDraftConsumed: () => void;
-  onClose: () => void;
+  /** false = 在阅读页右栏隐藏（tab 未选中），保持挂载以不中断流式输出 */
+  hidden?: boolean;
   onOpenSettings: () => void;
 }) {
   const [msgs, setMsgs] = useState<ChatMsg[]>(() => loadChat(storageKey));
@@ -150,15 +151,12 @@ export default function AiCopilot({
   }
 
   return (
-    <aside className="ai-copilot" aria-label="AI 助手">
+    <aside className="rs-ai" aria-label="AI 助手" hidden={hidden}>
       <div className="aip-head">
-        <span className="aip-title">✨ AI 助手</span>
+        <span className="aip-title">就本文提问：主旨 · 长难句 · 词义辨析</span>
         <span className="aip-head-actions">
           <button className="dict-icon" title="清空本篇对话" onClick={clearChat}>
             🧹
-          </button>
-          <button className="dict-icon" title="收起" onClick={onClose}>
-            ✕
           </button>
         </span>
       </div>

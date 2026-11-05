@@ -172,8 +172,30 @@ export default function LibraryPage({
 
   return (
     <div className="main-inner">
-      <h2 className="page-h2">文章库</h2>
-      <p className="page-sub">共 {articles.length} 篇 · 点击文章进入阅读 · 拖拽文章到左侧文件夹归类</p>
+      <div className="page-head">
+        <h2 className="page-h2">文章库</h2>
+        <p className="page-sub">共 {articles.length} 篇 · 点击文章进入阅读 · 拖拽文章到左侧文件夹归类</p>
+        <span className="spacer" />
+        <span className="input">
+          <span aria-hidden>🔍</span>
+          <input
+            placeholder="搜索标题或正文"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </span>
+        <span className="seg">
+          <button className={sort === "date" ? "active" : ""} onClick={() => setSort("date")}>
+            按日期
+          </button>
+          <button className={sort === "title" ? "active" : ""} onClick={() => setSort("title")}>
+            按标题
+          </button>
+        </span>
+        <button className="btn btn-primary" onClick={() => setEditor({ open: true, article: null })}>
+          ＋ 新建文章
+        </button>
+      </div>
 
       {error && <p className="form-error">{error}</p>}
 
@@ -286,29 +308,6 @@ export default function LibraryPage({
         </aside>
 
         <div className="lib-main">
-          <div className="toolbar">
-            <span className="input">
-              <span aria-hidden>🔍</span>
-              <input
-                placeholder="搜索标题或正文"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </span>
-            <span className="seg">
-              <button className={sort === "date" ? "active" : ""} onClick={() => setSort("date")}>
-                按日期
-              </button>
-              <button className={sort === "title" ? "active" : ""} onClick={() => setSort("title")}>
-                按标题
-              </button>
-            </span>
-            <span className="spacer" />
-            <button className="btn btn-primary" onClick={() => setEditor({ open: true, article: null })}>
-              ＋ 新建文章
-            </button>
-          </div>
-
           {dueCount > 0 && (
             <div className="due-banner">
               <span>🌸 今日有 {dueCount} 个词待复习——先复习，后新读</span>
