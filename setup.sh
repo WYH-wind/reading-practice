@@ -7,6 +7,7 @@ command -v node >/dev/null 2>&1 || {
   echo "❌ 未检测到 Node.js，请先安装（https://nodejs.org 或 brew install node）后重新运行。"
   exit 1
 }
+node -e 'if (Number(process.versions.node.split(".")[0]) < 24) { console.error("需要 Node.js 24 或更新版本，请先切换 Node 版本。"); process.exit(1); }'
 echo "✅ node $(node -v) / npm $(npm -v)"
 
 if ! command -v cargo >/dev/null 2>&1; then
@@ -25,9 +26,9 @@ fi
 echo "✅ Xcode CLT 已就绪"
 
 echo "📦 安装前端依赖…"
-npm install
+npm ci
 
 echo ""
 echo "🎉 环境就绪。启动开发模式："
 echo "   npm run tauri dev     （首次 Rust 编译约需几分钟）"
-echo "   npm run tauri build   （打包 .app / .dmg，需先执行 npx tauri icon 生成图标）"
+echo "   npm run tauri build   （打包 .app / .dmg，图标已包含）"

@@ -1,0 +1,6 @@
+{
+  "testedSourceMatches": true,
+  "sourceSha256": "6a049bcd9b921d4363157c5351695ffd67578c1ed56e89da290af4c5732eff47",
+  "scope": "src, tests, src-tauri/src, migrations, package/Cargo manifests and locks, Tauri config and capabilities",
+  "version": "2.0.1"
+}

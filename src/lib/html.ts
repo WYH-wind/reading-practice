@@ -1,13 +1,31 @@
-/**
- * 文章正文 HTML 块存储（v1.3，文档编辑器调研见 docs/文档编辑器调研.md）：
- * - 存储格式：顶层块标签 <p>/<h2>/<h3>（无属性），行内仅 <strong>/<em>/<u>/<br>；
- * - 锚点坐标系不变：块内纯文本字符偏移（设计方案 3/6.1）——
- *   加粗/斜体不改变 textContent，旧偏移在富文本下依然成立；
- * - 旧版纯文本（空行分段）在读取/保存时自动转换为 HTML 块。
- */
-
-const BLOCK_RE = /<(p|h[1-6])>([\s\S]*?)<\/\1>/gi;
-
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+type HtmlNode = DefaultTreeAdapterTypes.Node;
+const BLOCK = /^(p|h[1-6])$/;
+const CONTAINER = /^(div|section|article|blockquote|li|ul|ol|main)$/;
+const DROP = new Set([
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "svg",
+  "math",
+  "template",
+  "textarea",
+  "noscript",
+  "form",
+  "input",
+  "button",
+  "select",
+]);
+const INLINE: Record<string, string> = {
+  strong: "strong",
+  b: "strong",
+  em: "em",
+  i: "em",
+  u: "u",
+  br: "br",
+};
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -16,85 +34,116 @@ export function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
-
-export function stripTags(html: string): string {
-  return html.replace(/<[^>]*>/g, "");
+function children(n: HtmlNode): HtmlNode[] {
+  return "childNodes" in n ? n.childNodes : [];
 }
-
-export function decodeEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&");
+function plain(n: HtmlNode): string {
+  if (n.nodeName === "#text")
+    return (n as DefaultTreeAdapterTypes.TextNode).value;
+  if ("tagName" in n && DROP.has(n.tagName)) return "";
+  return children(n).map(plain).join("");
 }
-
-/** 块内 HTML → 纯文本（textContent 语义：剥标签 + 实体解码，保留 \n） */
-export function textOf(html: string): string {
-  return decodeEntities(stripTags(html));
+function inline(n: HtmlNode): string {
+  if (n.nodeName === "#text")
+    return escapeHtml((n as DefaultTreeAdapterTypes.TextNode).value);
+  if (
+    !("tagName" in n) ||
+    DROP.has(n.tagName) ||
+    n.namespaceURI !== "http://www.w3.org/1999/xhtml"
+  )
+    return "";
+  const tag = INLINE[n.tagName];
+  const body = children(n).map(inline).join("");
+  return tag === "br" ? "<br>" : tag ? `<${tag}>${body}</${tag}>` : body;
 }
-
-/** 是否已是 HTML 块格式（含顶层块标签） */
-function looksLikeHtml(content: string): boolean {
-  return /<\s*(p|h[1-6])[\s>]/i.test(content);
-}
-
-/**
- * 白名单净化：只保留 p/h1-h6/strong/em/u/br 行内与块结构，
- * 剥掉一切属性；未知标签拆壳留文本；script/style 整块删除。
- */
+/** Parse using the HTML standard, then rebuild from a closed vocabulary with zero attributes. */
 export function sanitizeArticleHtml(html: string): string {
-  let s = html.replace(/<\s*(script|style)[\s\S]*?<\/\s*\1\s*>/gi, "");
-  // 剥属性：whitelist 标签统一无属性
-  s = s.replace(/<\s*(p|h[1-6]|strong|em|u|b|i)\b[^>]*>/gi, (_m, tag) => `<${tag.toLowerCase()}>`);
-  s = s.replace(/<\s*br\s*\/?>/gi, "<br>");
-  // 未知标签拆壳（含自闭与结束标签）
-  s = s.replace(/<\/?\s*(?!\/?(p|h[1-6]|strong|em|u|b|i|br)\b)[a-zA-Z][^>]*>/g, "");
-  // b/i 归一为 strong/em
-  s = s.replace(/<b>/g, "<strong>").replace(/<\/b>/g, "</strong>");
-  s = s.replace(/<i>/g, "<em>").replace(/<\/i>/g, "</em>");
-  return s;
+  const blocks: string[] = [];
+  let pending = "";
+  const flush = () => {
+    if (pending.trim()) blocks.push(`<p>${pending}</p>`);
+    pending = "";
+  };
+  function visit(n: HtmlNode): void {
+    if (
+      "tagName" in n &&
+      (DROP.has(n.tagName) || n.namespaceURI !== "http://www.w3.org/1999/xhtml")
+    )
+      return;
+    if ("tagName" in n && BLOCK.test(n.tagName)) {
+      flush();
+      blocks.push(
+        `<${n.tagName}>${children(n).map(inline).join("")}</${n.tagName}>`,
+      );
+    } else if ("tagName" in n && CONTAINER.test(n.tagName)) {
+      flush();
+      children(n).forEach(visit);
+      flush();
+    } else pending += inline(n);
+  }
+  parseFragment(html).childNodes.forEach(visit);
+  flush();
+  return blocks.join("");
 }
-
-/** 旧版纯文本 → HTML 块（转义 + 空行分段；段内 \n 保留，配 pre-wrap 渲染与旧偏移兼容） */
+export function stripTags(html: string): string {
+  return plain(parseFragment(html));
+}
+export function decodeEntities(s: string): string {
+  return plain(parseFragment(s));
+}
+/** Exactly the UTF-16 textContent used by DOM Range offsets, including all HTML entities. */
+export function textOf(html: string): string {
+  return plain(parseFragment(html));
+}
 export function ensureArticleHtml(content: string): string {
   const s = content ?? "";
-  if (looksLikeHtml(s)) return sanitizeArticleHtml(s);
+  if (/<\s*(p|h[1-6]|div|section|article|ul|ol|li|blockquote)[\s>]/i.test(s))
+    return sanitizeArticleHtml(s);
   return s
     .split(/\n{2,}/)
-    .filter((p) => p.trim() !== "")
+    .filter((p) => p.trim())
     .map((p) => `<p>${escapeHtml(p)}</p>`)
     .join("");
 }
-
 export interface ArticleBlock {
-  tag: string; // 小写块标签：p / h2 / h3…
-  innerHtml: string; // 块内 HTML（不含块标签本身）
-  text: string; // 块纯文本（锚点坐标系）
+  tag: string;
+  innerHtml: string;
+  text: string;
 }
-
-/** 顶层块解析（自家受限格式，块内无嵌套块，可安全用正则；node 可测） */
+const blockCache = new Map<string, ArticleBlock[]>();
+let cachedChars = 0;
 export function parseBlocks(content: string): ArticleBlock[] {
-  const s = ensureArticleHtml(content);
-  const blocks: ArticleBlock[] = [];
-  for (const m of s.matchAll(BLOCK_RE)) {
-    blocks.push({ tag: m[1].toLowerCase(), innerHtml: m[2], text: textOf(m[2]) });
+  const cached = blockCache.get(content);
+  if (cached) return cached;
+  const blocks = parseUncached(content);
+  if (content.length <= 500000) {
+    while (blockCache.size >= 1000 || cachedChars + content.length > 8000000) {
+      const first = blockCache.keys().next().value as string | undefined;
+      if (first === undefined) break;
+      cachedChars -= first.length;
+      blockCache.delete(first);
+    }
+    blockCache.set(content, blocks);
+    cachedChars += content.length;
   }
   return blocks;
 }
-
-/** 全部块的纯文本（重定位算法与例句截取的输入，等价旧 splitParagraphs） */
+function parseUncached(content: string): ArticleBlock[] {
+  return parseFragment(ensureArticleHtml(content))
+    .childNodes.filter(
+      (n): n is DefaultTreeAdapterTypes.Element =>
+        "tagName" in n && BLOCK.test(n.tagName),
+    )
+    .map((n) => ({
+      tag: n.tagName,
+      innerHtml: children(n).map(inline).join(""),
+      text: plain(n),
+    }));
+}
 export function blockTexts(content: string): string[] {
   return parseBlocks(content).map((b) => b.text);
 }
-
-/** 词数统计：按块纯文本计（HTML 标签不计入） */
 export function countWordsHtml(content: string): number {
-  return blockTexts(content)
-    .join(" ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
+  return blockTexts(content).join(" ").trim().split(/\s+/).filter(Boolean)
+    .length;
 }

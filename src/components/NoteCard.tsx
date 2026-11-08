@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useFloating } from "./useFloating";
+import { useRef } from "react";
 import type { Note } from "../types";
 
 /**
@@ -17,23 +18,14 @@ export default function NoteCard({
   onDelete: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const margin = 8;
-    let left = rect.left + rect.width / 2 - w / 2;
-    left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - w - margin));
-    let top = rect.bottom + 8;
-    if (top + h > window.innerHeight - margin) top = Math.max(margin, rect.top - h - 8);
-    setPos({ left, top });
-  }, [rect, note]);
+  const pos = useFloating(rect, ref, false);
 
   return (
-    <div ref={ref} className="popover note-card" style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}>
+    <div
+      ref={ref}
+      className="popover note-card"
+      style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}
+    >
       {note.noteText ? (
         <div className="nc-note">{note.noteText}</div>
       ) : (

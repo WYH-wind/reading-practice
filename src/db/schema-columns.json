@@ -1,0 +1,81 @@
+{
+  "folders": [
+    "id",
+    "name",
+    "sort_order",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+  ],
+  "articles": [
+    "id",
+    "title",
+    "subtitle",
+    "content",
+    "status",
+    "word_count",
+    "created_at",
+    "updated_at",
+    "learned_at",
+    "deleted_at",
+    "folder_id",
+    "revision",
+    "last_opened_at",
+    "reading_position"
+  ],
+  "notes": [
+    "id",
+    "article_id",
+    "paragraph_index",
+    "end_paragraph_index",
+    "start_offset",
+    "end_offset",
+    "selected_text",
+    "note_text",
+    "style",
+    "quote_prefix",
+    "quote_suffix",
+    "anchor_status",
+    "created_at",
+    "updated_at",
+    "deleted_at"
+  ],
+  "vocabulary": [
+    "id",
+    "term",
+    "favorite",
+    "status",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "fsrs_card",
+    "due_at",
+    "last_review_at",
+    "review_enabled",
+    "definition",
+    "lemma",
+    "surface"
+  ],
+  "vocab_sources": ["vocab_id", "note_id", "updated_at", "source_snapshot"],
+  "review_logs": [
+    "id",
+    "vocab_id",
+    "rating",
+    "reviewed_at",
+    "before_card",
+    "after_card",
+    "before_due",
+    "after_due",
+    "undone_at"
+  ],
+  "activity_events": ["id", "kind", "entity_id", "occurred_at"],
+  "article_revisions": [
+    "id",
+    "article_id",
+    "revision",
+    "title",
+    "subtitle",
+    "content",
+    "created_at"
+  ]
+}

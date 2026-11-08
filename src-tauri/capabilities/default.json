@@ -1,13 +1,22 @@
 {
   "identifier": "default",
-  "description": "主窗口能力：SQL 插件读写、对话框（备份选择路径）",
+  "description": "主窗口：受控学习数据、原生文件选择、快照、发音与 AI",
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "sql:allow-load",
-    "sql:allow-close",
-    "sql:allow-execute",
-    "sql:allow-select",
-    "dialog:default"
+    "allow-store-load",
+    "allow-store-commit",
+    "allow-save-text-dialog",
+    "allow-read-text-dialog",
+    "allow-snapshot-backup",
+    "allow-list-backups",
+    "allow-read-backup",
+    "allow-speak-text",
+    "allow-list-say-voices",
+    "allow-ai-key-set",
+    "allow-ai-key-status",
+    "allow-ai-stream",
+    "allow-ai-cancel",
+    "core:window:allow-destroy"
   ]
 }

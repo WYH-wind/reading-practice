@@ -1,0 +1,869 @@
+{
+  "startedAt": "2026-11-08T06:49:53.011Z",
+  "completedAt": "2026-11-08T06:50:03.056Z",
+  "version": "2.0.1",
+  "node": "v24.16.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "sourceSha256": "6a049bcd9b921d4363157c5351695ffd67578c1ed56e89da290af4c5732eff47",
+  "scope": "Node unit/contracts/React DOM, native Rust integration and production build. Isolated synthetic fixtures; mocked AI transport; not real-service or full native GUI acceptance.",
+  "nodeTests": {
+    "total": 108,
+    "passed": 108,
+    "failed": 0,
+    "skipped": 0,
+    "logicalCaseIds": 89
+  },
+  "legacy": {
+    "passed": 70,
+    "failed": 0
+  },
+  "rust": {
+    "passed": 4,
+    "failed": 0
+  },
+  "steps": [
+    {
+      "name": "types",
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "durationMs": 2513,
+      "log": "types.txt"
+    },
+    {
+      "name": "format",
+      "command": "npm run format:check",
+      "exitCode": 0,
+      "durationMs": 637,
+      "log": "format.txt"
+    },
+    {
+      "name": "node",
+      "command": "node --import tsx --test --test-timeout=15000 --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=/Users/wyh/Documents/reading practice/docs/testing-2026-11-08/node-results.xml tests/activity.test.ts tests/ai.test.ts tests/client.test.ts tests/contracts.test.ts tests/migration.test.ts tests/regressions.test.ts tests/release.test.ts tests/schema.test.ts tests/security.test.ts tests/store.test.ts tests/ui.test.tsx",
+      "exitCode": 0,
+      "durationMs": 1280,
+      "log": "node.txt"
+    },
+    {
+      "name": "legacy",
+      "command": "npm run test:legacy",
+      "exitCode": 0,
+      "durationMs": 338,
+      "log": "legacy.txt"
+    },
+    {
+      "name": "rust",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --offline",
+      "exitCode": 0,
+      "durationMs": 1383,
+      "log": "rust.txt"
+    },
+    {
+      "name": "rust-format",
+      "command": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+      "exitCode": 0,
+      "durationMs": 57,
+      "log": "rust-format.txt"
+    },
+    {
+      "name": "timezone-UTC",
+      "command": "node --import tsx --test tests/activity.test.ts",
+      "exitCode": 0,
+      "durationMs": 74,
+      "log": "timezone-UTC.txt"
+    },
+    {
+      "name": "timezone-Asia-Shanghai",
+      "command": "node --import tsx --test tests/activity.test.ts",
+      "exitCode": 0,
+      "durationMs": 72,
+      "log": "timezone-Asia-Shanghai.txt"
+    },
+    {
+      "name": "timezone-America-New_York",
+      "command": "node --import tsx --test tests/activity.test.ts",
+      "exitCode": 0,
+      "durationMs": 73,
+      "log": "timezone-America-New_York.txt"
+    },
+    {
+      "name": "benchmark",
+      "command": "node --import tsx scripts/benchmark.ts /Users/wyh/Documents/reading practice/docs/testing-2026-11-08/benchmark.json",
+      "exitCode": 0,
+      "durationMs": 934,
+      "log": "benchmark.txt"
+    },
+    {
+      "name": "build",
+      "command": "npm run build",
+      "exitCode": 0,
+      "durationMs": 2653,
+      "log": "build.txt"
+    },
+    {
+      "name": "whitespace",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "durationMs": 20,
+      "log": "whitespace.txt"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ACT-01",
+      "name": "[ACT-01] 收藏文章不算学习，阅读/标注/完成/复习分别算学习",
+      "file": "tests/activity.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000443
+    },
+    {
+      "id": "ACT-02",
+      "name": "[ACT-02] 今天尚未学习从昨天累计，断档停止，累计天数排除收藏日",
+      "file": "tests/activity.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003285
+    },
+    {
+      "id": "ACT-03",
+      "name": "[ACT-03] 闰年跨月和跨年连续天数不遗漏",
+      "file": "tests/activity.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000245
+    },
+    {
+      "id": "ACT-04",
+      "name": "[ACT-04] 活动归日使用本地日历日期",
+      "file": "tests/activity.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000672
+    },
+    {
+      "id": "AI-01",
+      "name": "[AI-01] SSE 支持拆包、CRLF、多行 data 与无换行尾部",
+      "file": "tests/ai.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000985
+    },
+    {
+      "id": "AI-02",
+      "name": "[AI-02] 长文末尾选区进入上下文，不被前 9000 字截断",
+      "file": "tests/ai.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002065
+    },
+    {
+      "id": "AI-03",
+      "name": "[AI-03] AI 地址不允许明文远端或内嵌凭据",
+      "file": "tests/ai.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000401
+    },
+    {
+      "id": "CLI-01",
+      "name": "[CLI-01] 完整备份包含草稿/对话但排除凭据、旧备份与其他应用数据",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001807
+    },
+    {
+      "id": "CLI-02",
+      "name": "[CLI-02] 偏好追加保留当前值，较新采用输入，覆盖清理允许字段",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000363
+    },
+    {
+      "id": "CLI-03",
+      "name": "[CLI-03] 偏好恢复中途存储失败时还原先前偏好并报告",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000259
+    },
+    {
+      "id": "CLI-04",
+      "name": "[CLI-04] 不同文章草稿隔离、错身份/损坏 JSON 被忽略",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000146
+    },
+    {
+      "id": "CLI-05",
+      "name": "[CLI-05] 浏览器保护点可解析，自动快照不误调用桌面命令",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001911
+    },
+    {
+      "id": "AI-04",
+      "name": "[AI-04] DONE 必须截断同一网络块内的后续事件",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000169
+    },
+    {
+      "id": "AI-05",
+      "name": "[AI-05] 浏览器凭据仅存在内存，旧凭据迁移成功后从持久存储清除",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000274
+    },
+    {
+      "id": "AI-06",
+      "name": "[AI-06] JSON 网关回退、42 条历史上限、请求不跟随重定向",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.006809
+    },
+    {
+      "id": "AI-07",
+      "name": "[AI-07] UTF-8 多字节分片与无结尾换行的 SSE 回应完整",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000704
+    },
+    {
+      "id": "AI-08",
+      "name": "[AI-08] HTTP 错误不回显服务返回的敏感正文",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000268
+    },
+    {
+      "id": "AI-09",
+      "name": "[AI-09] 用户取消请求得到 AbortError，不会被误报为超时",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000195
+    },
+    {
+      "id": "EXP-02",
+      "name": "[EXP-02] CSV 正确处理公式开头、引号、逗号、换行和中文 BOM",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000159
+    },
+    {
+      "id": "AI-10",
+      "name": "[AI-10] SSE 与 JSON 回应均拒绝超过 2MiB 的返回",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.004327
+    },
+    {
+      "id": "AI-11",
+      "name": "[AI-11] 无效 JSON 不回显服务正文，禁用 AI 不发起请求",
+      "file": "tests/client.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000299
+    },
+    {
+      "id": "ART-01",
+      "name": "memory [ART-01] 空标题取正文，正文搜索解码实体且忽略标签",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.007887
+    },
+    {
+      "id": "ART-02",
+      "name": "memory [ART-02] 空正文被拒绝且原资料和修订均不变",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002674
+    },
+    {
+      "id": "ART-03",
+      "name": "memory [ART-03] 同修订并发保存只接受一次，失败后队列仍可用",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002079
+    },
+    {
+      "id": "ART-04",
+      "name": "memory [ART-04] 修订快照保持旧标题正文，读取结果不能改写仓库",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000683
+    },
+    {
+      "id": "FLD-01",
+      "name": "memory [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000728
+    },
+    {
+      "id": "FLD-02",
+      "name": "memory [FLD-02] 批量归类含失效文章必须全部失败，删除目录不删除文章",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000912
+    },
+    {
+      "id": "NOTE-01",
+      "name": "memory [NOTE-01] UTF-16 表情选区、非法偏移与陈旧原文校验",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000993
+    },
+    {
+      "id": "NOTE-02",
+      "name": "memory [NOTE-02] 原文删除使标注未定位，手动重定位保留身份和笔记",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001089
+    },
+    {
+      "id": "NOTE-03",
+      "name": "memory [NOTE-03] 还原笔记同时恢复软删除文章，词汇和历史保留",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001325
+    },
+    {
+      "id": "VOC-01",
+      "name": "memory [VOC-01] 重复收录不重置排程，不重复出处，取消收藏不暂停复习",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00148
+    },
+    {
+      "id": "VOC-02",
+      "name": "memory [VOC-02] 暂停与掌握排除到期数，恢复学习与复习开关须明确",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000711
+    },
+    {
+      "id": "EXP-01",
+      "name": "memory [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000942
+    },
+    {
+      "id": "REV-01",
+      "name": "memory [REV-01] 并发评分幂等，重复请求参数不匹配拒绝",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000628
+    },
+    {
+      "id": "REV-02",
+      "name": "memory [REV-02] 撤销恢复卡片、到期数和学习次数，不能二次撤销",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000708
+    },
+    {
+      "id": "BAK-01",
+      "name": "memory [BAK-01] 导入预览不写入，追加保留旧内容，较新模式重定位锚点",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003283
+    },
+    {
+      "id": "BAK-02",
+      "name": "memory [BAK-02] 错误导入不改变任意表，完整备份可以重新校验",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001169
+    },
+    {
+      "id": "ART-01",
+      "name": "sqlite [ART-01] 空标题取正文，正文搜索解码实体且忽略标签",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003162
+    },
+    {
+      "id": "ART-02",
+      "name": "sqlite [ART-02] 空正文被拒绝且原资料和修订均不变",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003836
+    },
+    {
+      "id": "ART-03",
+      "name": "sqlite [ART-03] 同修订并发保存只接受一次，失败后队列仍可用",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002102
+    },
+    {
+      "id": "ART-04",
+      "name": "sqlite [ART-04] 修订快照保持旧标题正文，读取结果不能改写仓库",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001304
+    },
+    {
+      "id": "FLD-01",
+      "name": "sqlite [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001796
+    },
+    {
+      "id": "FLD-02",
+      "name": "sqlite [FLD-02] 批量归类含失效文章必须全部失败，删除目录不删除文章",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003766
+    },
+    {
+      "id": "NOTE-01",
+      "name": "sqlite [NOTE-01] UTF-16 表情选区、非法偏移与陈旧原文校验",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001686
+    },
+    {
+      "id": "NOTE-02",
+      "name": "sqlite [NOTE-02] 原文删除使标注未定位，手动重定位保留身份和笔记",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002987
+    },
+    {
+      "id": "NOTE-03",
+      "name": "sqlite [NOTE-03] 还原笔记同时恢复软删除文章，词汇和历史保留",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001612
+    },
+    {
+      "id": "VOC-01",
+      "name": "sqlite [VOC-01] 重复收录不重置排程，不重复出处，取消收藏不暂停复习",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001406
+    },
+    {
+      "id": "VOC-02",
+      "name": "sqlite [VOC-02] 暂停与掌握排除到期数，恢复学习与复习开关须明确",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00127
+    },
+    {
+      "id": "EXP-01",
+      "name": "sqlite [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001227
+    },
+    {
+      "id": "REV-01",
+      "name": "sqlite [REV-01] 并发评分幂等，重复请求参数不匹配拒绝",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001218
+    },
+    {
+      "id": "REV-02",
+      "name": "sqlite [REV-02] 撤销恢复卡片、到期数和学习次数，不能二次撤销",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001268
+    },
+    {
+      "id": "BAK-01",
+      "name": "sqlite [BAK-01] 导入预览不写入，追加保留旧内容，较新模式重定位锚点",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001757
+    },
+    {
+      "id": "BAK-02",
+      "name": "sqlite [BAK-02] 错误导入不改变任意表，完整备份可以重新校验",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002026
+    },
+    {
+      "id": "CON-01",
+      "name": "[CON-01] 两个窗口并发保存冲突后重载，重试不覆盖另一窗口的新数据",
+      "file": "tests/contracts.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001305
+    },
+    {
+      "id": "MIG-01",
+      "name": "[MIG-01] 旧浏览器格式迁移保留原始副本与标注出处",
+      "file": "tests/migration.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.009286
+    },
+    {
+      "id": "MIG-02",
+      "name": "[MIG-02] 旧词汇的原文已经丢失时仍迁移成归档出处",
+      "file": "tests/migration.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00121
+    },
+    {
+      "id": "MIG-03",
+      "name": "[MIG-03] 损坏浏览器数据拒绝打开，不能伪装成空库或覆盖原文",
+      "file": "tests/migration.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000449
+    },
+    {
+      "id": "MIG-04",
+      "name": "[MIG-04] 持久化修订元数据损坏时拒绝打开",
+      "file": "tests/migration.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000854
+    },
+    {
+      "id": "REG-01",
+      "name": "[REG-01] HTML 事件属性不得进入规范正文",
+      "file": "tests/regressions.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002659
+    },
+    {
+      "id": "REG-02",
+      "name": "[REG-02] 可解析但损坏的卡片不会让复习崩溃",
+      "file": "tests/regressions.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003383
+    },
+    {
+      "id": "REG-03",
+      "name": "[REG-03] 稍后到期的学习步不能立即回答",
+      "file": "tests/regressions.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000092
+    },
+    {
+      "id": "REG-04",
+      "name": "[REG-04] 损坏卡片重建使用调用方时钟，校验覆盖所有数值",
+      "file": "tests/regressions.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00017
+    },
+    {
+      "id": "REL-01",
+      "name": "[REL-01] 应用、npm/Rust 清单和锁文件版本保持一致",
+      "file": "tests/release.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002048
+    },
+    {
+      "id": "REL-02",
+      "name": "[REL-02] 离线资源与第三方声明存在且版本正确",
+      "file": "tests/release.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.09016
+    },
+    {
+      "id": "SCH-01",
+      "name": "[SCH-01] v1 默认字段迁移、HTML 清洗、词条规范和未知列剥离",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00743
+    },
+    {
+      "id": "SCH-02",
+      "name": "[SCH-02] 拒绝未知未来版本，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000525
+    },
+    {
+      "id": "SCH-03",
+      "name": "[SCH-03] 拒绝缺少必需表，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000232
+    },
+    {
+      "id": "SCH-04",
+      "name": "[SCH-04] 拒绝表不是数组，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000086
+    },
+    {
+      "id": "SCH-05",
+      "name": "[SCH-05] 拒绝重复主键，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00068
+    },
+    {
+      "id": "SCH-06",
+      "name": "[SCH-06] 拒绝标识含控制字符，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000254
+    },
+    {
+      "id": "SCH-07",
+      "name": "[SCH-07] 拒绝非法日期，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000206
+    },
+    {
+      "id": "SCH-08",
+      "name": "[SCH-08] 拒绝错误状态枚举，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000368
+    },
+    {
+      "id": "SCH-09",
+      "name": "[SCH-09] 拒绝文章引用缺失目录，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000772
+    },
+    {
+      "id": "SCH-10",
+      "name": "[SCH-10] 拒绝笔记引用缺失文章，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000532
+    },
+    {
+      "id": "SCH-11",
+      "name": "[SCH-11] 拒绝反向标注范围，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000249
+    },
+    {
+      "id": "SCH-12",
+      "name": "[SCH-12] 拒绝小数段落索引，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00016
+    },
+    {
+      "id": "SCH-13",
+      "name": "[SCH-13] 拒绝出处引用缺失词汇，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000162
+    },
+    {
+      "id": "SCH-14",
+      "name": "[SCH-14] 拒绝规范后词条重复，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000139
+    },
+    {
+      "id": "SCH-15",
+      "name": "[SCH-15] 拒绝空词条，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000136
+    },
+    {
+      "id": "SCH-16",
+      "name": "[SCH-16] 拒绝凭据混入客户端备份，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000306
+    },
+    {
+      "id": "SCH-17",
+      "name": "[SCH-17] 拒绝客户端值不是字符串，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000229
+    },
+    {
+      "id": "SCH-18",
+      "name": "[SCH-18] 拒绝评分越界，不改动传入数据",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000141
+    },
+    {
+      "id": "SCH-19",
+      "name": "[SCH-19] 空对象、数组、非法 JSON 均被拒绝",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000111
+    },
+    {
+      "id": "SCH-20",
+      "name": "[SCH-20] 客户端允许字段正常往返，规范化保持幂等",
+      "file": "tests/schema.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00024
+    },
+    {
+      "id": "SEC-01",
+      "name": "[SEC-01] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.004234
+    },
+    {
+      "id": "SEC-02",
+      "name": "[SEC-02] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000442
+    },
+    {
+      "id": "SEC-03",
+      "name": "[SEC-03] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.012061
+    },
+    {
+      "id": "SEC-04",
+      "name": "[SEC-04] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.009381
+    },
+    {
+      "id": "SEC-05",
+      "name": "[SEC-05] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.008152
+    },
+    {
+      "id": "SEC-06",
+      "name": "[SEC-06] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000808
+    },
+    {
+      "id": "SEC-07",
+      "name": "[SEC-07] 普通文本中的标签和实体只作为可见字符保存",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000266
+    },
+    {
+      "id": "SEC-08",
+      "name": "[SEC-08] 生产 CSP 允许本地词典，禁用远程脚本和任意前端 SQL/文件权限",
+      "file": "tests/security.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.000352
+    },
+    {
+      "id": "CORE-01",
+      "name": "memory [CORE-01]：编辑身份、锚点、收词、历史与恢复契约",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.009139
+    },
+    {
+      "id": "CORE-02",
+      "name": "memory [CORE-02]：跨段锚点与同词不同标识合并",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001304
+    },
+    {
+      "id": "CORE-03",
+      "name": "memory [CORE-03]：旧备份重复合并、覆盖唯一键交换与删除历史",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.001524
+    },
+    {
+      "id": "CORE-01",
+      "name": "sqlite [CORE-01]：编辑身份、锚点、收词、历史与恢复契约",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003178
+    },
+    {
+      "id": "CORE-02",
+      "name": "sqlite [CORE-02]：跨段锚点与同词不同标识合并",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.002583
+    },
+    {
+      "id": "CORE-03",
+      "name": "sqlite [CORE-03]：旧备份重复合并、覆盖唯一键交换与删除历史",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.003186
+    },
+    {
+      "id": "CORE-04",
+      "name": "[CORE-04] 持久化失败不会发布未落盘的内存状态",
+      "file": "tests/store.test.ts",
+      "status": "passed",
+      "timeSeconds": 0.00026
+    },
+    {
+      "id": "UI-01",
+      "name": "[UI-01] 编辑器父属性变化也不能把 A 草稿写入 B",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.20818
+    },
+    {
+      "id": "UI-02",
+      "name": "[UI-02] 侧栏导航必须先解决未保存草稿，取消会留在原编辑会话",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.030353
+    },
+    {
+      "id": "UI-03",
+      "name": "[UI-03] 统一对话框能处理 Escape 并恢复原焦点",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.001296
+    },
+    {
+      "id": "UI-04",
+      "name": "[UI-04] 叠加对话框只响应最上层 Escape，Tab 保持在可见操作内",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.055906
+    },
+    {
+      "id": "UI-05",
+      "name": "[UI-05] 放弃草稿会清除草稿且保留已保存正文",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.066147
+    },
+    {
+      "id": "UI-06",
+      "name": "[UI-06] 修订冲突保留草稿，另存后保留外部新版本",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.016864
+    },
+    {
+      "id": "UI-07",
+      "name": "[UI-07] 保存失败保留输入并允许重试成功",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.013481
+    },
+    {
+      "id": "UI-08",
+      "name": "[UI-08] 连续评分和长按仅写一次，等待学习步可撤销",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.103387
+    },
+    {
+      "id": "UI-09",
+      "name": "[UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输入",
+      "file": "tests/ui.test.tsx",
+      "status": "passed",
+      "timeSeconds": 0.038282
+    }
+  ]
+}

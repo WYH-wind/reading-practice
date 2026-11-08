@@ -1,188 +1,251 @@
-import { useEffect, useMemo, useState } from "react";
-import type { ActivityDay, VocabularyItem } from "../db/repo";
-import type { Article } from "../types";
+import { useCallback, useEffect, useState } from "react";
+import { BookOpen, BookMarked, CheckCheck, Repeat2 } from "lucide-react";
 import { repo } from "../db";
-import { buildActivityMap, computeStreak, todayKey, totalLearningDays } from "../lib/activity";
-import { isDue } from "../lib/review";
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
+import type { Article } from "../types";
+import type { ActivityDay, VocabularyItem } from "../db/repo";
+import {
+  buildActivityMap,
+  computeStreak,
+  localDateKey,
+  totalLearningDays,
+} from "../lib/activity";
 export default function StatsPage() {
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [vocab, setVocab] = useState<VocabularyItem[]>([]);
-  const [days, setDays] = useState<ActivityDay[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const [a, v, d] = await Promise.all([
-          repo.list({ query: "", sort: "date" }),
-          repo.listVocab(),
-          repo.listActivity(),
-        ]);
-        setArticles(a);
-        setVocab(v);
-        setDays(d);
-      } catch (e) {
-        console.error(e);
-        setError("读取失败：" + String(e));
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  const activityMap = useMemo(() => buildActivityMap(days), [days]);
-  const streak = computeStreak(activityMap);
-  const notesTotal = days.reduce((sum, d) => sum + d.notes, 0);
-  const learnedCount = articles.filter((a) => a.status === "learned").length;
-  const learningCount = articles.filter((a) => a.status === "learning").length;
-  const favVocab = vocab.filter((v) => v.favorite && v.status !== "ignored");
-  const masteredCount = vocab.filter((v) => v.status === "mastered").length;
-  const now = new Date();
-  const monthPrefix = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
-  const monthNewArticles = articles.filter((a) => a.createdAt.startsWith(monthPrefix)).length;
-  const totalDays = totalLearningDays(activityMap);
-  // v1.4：累计阅读词数（LingQ 式成长口径，设计方案 11.8）= 已学/学习中文章词数之和
-  const totalWordsRead = articles
-    .filter((a) => a.status !== "new")
-    .reduce((sum, a) => sum + a.wordCount, 0);
-  const dueCount = favVocab.filter((v) => v.status === "learning" && isDue(v.dueAt)).length;
-
-  // 词汇状态分布（设计方案 4.6：以词汇成长为主口径）
-  const dist = useMemo(() => {
-    const learning = favVocab.filter((v) => v.status === "learning").length;
-    const unfaved = vocab.filter((v) => !v.favorite).length;
-    const total = learning + masteredCount + unfaved;
-    return { learning, mastered: masteredCount, unfaved, total };
-  }, [favVocab, vocab, masteredCount]);
-
-  // 近 30 天活动（每天笔记数，设计方案 4.6）
-  const chart = useMemo(() => {
-    const bars: { date: string; label: string; count: number }[] = [];
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const pad = pad2;
-      const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      bars.push({
-        date: key,
-        label: `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-        count: activityMap.get(key)?.notes ?? 0,
-      });
+  const [articles, setArticles] = useState<Article[]>([]),
+    [vocab, setVocab] = useState<VocabularyItem[]>([]),
+    [days, setDays] = useState<ActivityDay[]>([]),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    try {
+      const [a, v, d] = await Promise.all([
+        repo.list({ query: "", sort: "date" }),
+        repo.listVocab({ sources: false }),
+        repo.listActivity(),
+      ]);
+      setArticles(a);
+      setVocab(v);
+      setDays(d);
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
     }
-    return bars;
-  }, [activityMap]);
-  const chartMax = Math.max(1, ...chart.map((b) => b.count));
-
-  const isEmpty = !loading && articles.length === 0 && vocab.length === 0 && notesTotal === 0;
-
+  }, []);
+  useEffect(() => {
+    void load();
+    window.addEventListener("rp-data", load);
+    return () => window.removeEventListener("rp-data", load);
+  }, [load]);
+  const map = buildActivityMap(days),
+    now = new Date(),
+    today = localDateKey(now.toISOString()),
+    month = today.slice(0, 7),
+    streak = computeStreak(map),
+    completed = articles.filter((a) => a.status === "learned");
+  const learning = vocab.filter(
+      (v) => v.status === "learning" && v.reviewEnabled !== false,
+    ).length,
+    mastered = vocab.filter((v) => v.status === "mastered").length,
+    paused = vocab.length - learning - mastered;
+  const bars = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - 29 + i,
+      ),
+      date = localDateKey(d.toISOString()),
+      act = map.get(date);
+    return {
+      date,
+      reading: act?.reading ?? 0,
+      notes: act?.notes ?? 0,
+      reviews: act?.reviews ?? 0,
+    };
+  });
+  const max = Math.max(1, ...bars.map((b) => b.reading + b.notes + b.reviews));
+  const reviews = days.reduce((n, d) => n + d.reviews, 0),
+    notes = days.reduce((n, d) => n + d.notes, 0);
   return (
     <div className="main-inner">
-      <h2 className="page-h2">统计</h2>
-      <p className="page-sub">所有数字实时计算 · 词汇成长为主口径（设计方案 4.6）</p>
-      {error && <p className="form-error">{error}</p>}
-
-      {isEmpty ? (
-        <div className="empty">
-          <div className="empty-icon">📊</div>
-          <h3>数据会随使用逐渐积累</h3>
-          <p>文章、笔记与词汇的统计会出现在这里；先去读一篇文章吧。</p>
-          <div className="stat-skeleton" aria-hidden>
-            <span /><span /><span /><span />
-          </div>
+      <div className="page-head">
+        <div>
+          <h1 className="page-h2">学习统计</h1>
+          <p className="page-sub">
+            区分已积累的学习记录与当前资料，不把收集文章当成读完文章。
+          </p>
         </div>
+      </div>
+      {error && (
+        <p className="inline-feedback error" role="alert">
+          {error}
+          <button className="btn" onClick={() => void load()}>
+            重试
+          </button>
+        </p>
+      )}
+      {loading ? (
+        <p role="status">正在整理记录…</p>
       ) : (
         <>
           <div className="stat-cards">
-            <div className="stat-card">
-              <span className="stat-num">{learnedCount}</span>
-              <span className="stat-label">已学文章</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-num">
-                {favVocab.length}
-                {masteredCount > 0 && <span className="stat-sub">含已掌握 {masteredCount}</span>}
-              </span>
-              <span className="stat-label">收藏词汇</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-num">{notesTotal}</span>
-              <span className="stat-label">笔记总数</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-num">🔥 {streak}</span>
-              <span className="stat-label">连续打卡天数</span>
-            </div>
+            {[
+              [BookOpen, articles.length, "当前文章"],
+              [CheckCheck, completed.length, "已完成文章"],
+              [BookMarked, vocab.length, "当前词汇"],
+              [Repeat2, reviews, "累计评分次数"],
+            ].map(([Icon, value, label]) => {
+              const I = Icon as typeof BookOpen;
+              return (
+                <div className="stat-card" key={String(label)}>
+                  <I size={19} />
+                  <span className="stat-num">{String(value)}</span>
+                  <span className="stat-label">{String(label)}</span>
+                </div>
+              );
+            })}
           </div>
-
-          <section className="stat-section">
-            <h3 className="stat-h3">词汇状态分布</h3>
-            {dist.total === 0 ? (
-              <p className="stat-muted">还没有可展示的词汇。</p>
-            ) : (
-              <>
-                {dueCount > 0 && (
-                  <p className="stat-due">
-                    📌 今日待复习 <b>{dueCount}</b> 词（侧栏「复习」进入每日回顾）
+          <div className="stats-two">
+            <section className="surface-card">
+              <h2>保持阅读的节奏</h2>
+              <div className="habit-numbers">
+                <span>
+                  <b>{streak}</b> 连续学习天数
+                </span>
+                <span>
+                  <b>{totalLearningDays(map)}</b> 累计学习天数
+                </span>
+              </div>
+              <p className="muted">
+                阅读、标注、完成文章或复习均算学习。今天还没开始时，连续天数从昨天计算。
+              </p>
+            </section>
+            <section className="surface-card">
+              <h2>词汇排程</h2>
+              {vocab.length ? (
+                <>
+                  <div
+                    className="dist-bar"
+                    role="img"
+                    aria-label={`学习中${learning}，已掌握${mastered}，其他暂停${paused}`}
+                  >
+                    <span
+                      className="dist-seg dist-learning"
+                      style={{ width: (learning / vocab.length) * 100 + "%" }}
+                    />
+                    <span
+                      className="dist-seg dist-mastered"
+                      style={{ width: (mastered / vocab.length) * 100 + "%" }}
+                    />
+                    <span
+                      className="dist-seg dist-unfaved"
+                      style={{ width: (paused / vocab.length) * 100 + "%" }}
+                    />
+                  </div>
+                  <p className="muted">
+                    学习中 {learning} · 已掌握 {mastered} · 其他暂停 {paused}
                   </p>
-                )}
-                <div className="dist-bar" role="img" aria-label={`复习中 ${dist.learning}，已掌握 ${dist.mastered}，已取消收藏 ${dist.unfaved}`}>
-                  <span className="dist-seg dist-learning" style={{ width: `${(dist.learning / dist.total) * 100}%` }} />
-                  <span className="dist-seg dist-mastered" style={{ width: `${(dist.mastered / dist.total) * 100}%` }} />
-                  <span className="dist-seg dist-unfaved" style={{ width: `${(dist.unfaved / dist.total) * 100}%` }} />
-                </div>
-                <div className="dist-legend">
-                  <span><i className="dist-dot dist-learning" />复习中 {dist.learning}</span>
-                  <span><i className="dist-dot dist-mastered" />已掌握 {dist.mastered}</span>
-                  <span><i className="dist-dot dist-unfaved" />已取消收藏 {dist.unfaved}</span>
-                </div>
-              </>
-            )}
-          </section>
-
-          <section className="stat-section">
-            <h3 className="stat-h3">概况</h3>
-            <div className="stat-minor">
-              <span>文章总数 <b>{articles.length}</b></span>
-              <span>学习中篇数 <b>{learningCount}</b></span>
-              <span>累计阅读词数 <b>{totalWordsRead.toLocaleString()}</b></span>
-              <span>本月新增文章 <b>{monthNewArticles}</b></span>
-              <span>累计学习天数 <b>{totalDays}</b></span>
-            </div>
-          </section>
-
-          <section className="stat-section">
-            <h3 className="stat-h3">近 30 天笔记活动</h3>
-            <svg className="chart" viewBox="0 0 620 150" preserveAspectRatio="none" aria-hidden>
-              {chart.map((b, i) => {
-                const w = 620 / 30;
-                const h = (b.count / chartMax) * 110;
-                const isToday = b.date === todayKey();
+                </>
+              ) : (
+                <p className="muted">收录词汇后会显示分布。</p>
+              )}
+            </section>
+          </div>
+          <section className="surface-card stat-section">
+            <h2>近 30 天的学习活动</h2>
+            <svg
+              className="chart"
+              viewBox="0 0 620 160"
+              role="img"
+              aria-label="每日阅读会话、标注与复习次数，下方提供数据表"
+            >
+              {bars.map((b, i) => {
+                const h = ((b.reading + b.notes + b.reviews) / max) * 110,
+                  w = 620 / 30;
                 return (
                   <g key={b.date}>
                     <rect
-                      x={i * w + w * 0.18}
+                      x={i * w + w * 0.2}
                       y={120 - h}
-                      width={w * 0.64}
-                      height={Math.max(b.count > 0 ? 3 : 0, h)}
-                      rx="2.5"
-                      className={"chart-bar" + (isToday ? " chart-today" : "")}
+                      width={w * 0.6}
+                      height={h}
+                      rx="3"
+                      className={
+                        "chart-bar" + (b.date === today ? " chart-today" : "")
+                      }
                     />
                     {i % 5 === 0 && (
-                      <text x={i * w + w / 2} y={140} textAnchor="middle" className="chart-label">
-                        {b.label}
+                      <text
+                        x={i * w + w / 2}
+                        y="145"
+                        textAnchor="middle"
+                        className="chart-label"
+                      >
+                        {b.date.slice(5)}
                       </text>
                     )}
                   </g>
                 );
               })}
-              <line x1="0" y1="120.5" x2="620" y2="120.5" className="chart-axis" />
             </svg>
-            <p className="stat-muted">每天新增笔记/高亮条数 · 最多 {chartMax} 条/天</p>
+            <details className="activity-table">
+              <summary>查看每日明细</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>日期</th>
+                    <th>阅读</th>
+                    <th>标注</th>
+                    <th>复习评分</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bars
+                    .slice()
+                    .reverse()
+                    .map((b) => (
+                      <tr key={b.date}>
+                        <td>{b.date}</td>
+                        <td>{b.reading}</td>
+                        <td>{b.notes}</td>
+                        <td>{b.reviews}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </details>
+          </section>
+          <section className="surface-card">
+            <h2>资料与记录</h2>
+            <div className="stat-minor">
+              <span>
+                本月收藏文章{" "}
+                <b>
+                  {
+                    articles.filter((a) =>
+                      localDateKey(a.createdAt).startsWith(month),
+                    ).length
+                  }
+                </b>
+              </span>
+              <span>
+                已完成文章词数{" "}
+                <b>
+                  {completed
+                    .reduce((n, a) => n + a.wordCount, 0)
+                    .toLocaleString()}
+                </b>
+              </span>
+              <span>
+                累计标注 <b>{notes}</b>
+              </span>
+              <span>
+                收藏词汇 <b>{vocab.filter((v) => v.favorite).length}</b>
+              </span>
+            </div>
+            <p className="muted">
+              历史活动不会因删除资料消失。升级前仅保留过最后一次复习时间的旧资料，无法还原更早的评分记录。
+            </p>
           </section>
         </>
       )}

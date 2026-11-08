@@ -1,0 +1,65 @@
+✖ [UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输入 (1165.624375ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1851.342833
+
+✖ failing tests:
+
+test at tests/ui.test.tsx:1:9953
+✖ [UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输入 (1165.624375ms)
+  Error: Unable to find role="alert"
+  
+  Ignored nodes: comments, script, style
+  <div
+    aria-labelledby=":r0:"
+    aria-modal="true"
+    class="modal"
+    role="dialog"
+    tabindex="-1"
+  >
+    <h2
+      class="modal-title"
+      id=":r0:"
+    >
+      管理文件夹
+    </h2>
+    <label
+      class="field"
+    >
+      名称
+      <input
+        value="ui-folder-A"
+      />
+    </label>
+    <div
+      class="modal-actions"
+    >
+      <button
+        class="btn danger"
+      >
+        删除文件夹
+      </button>
+      <button
+        class="btn"
+      >
+        取消
+      </button>
+      <button
+        class="btn btn-primary"
+      >
+        保存
+      </button>
+    </div>
+  </div>
+      at waitForWrapper (<workspace>/node_modules/@testing-library/dom/dist/wait-for.js:163:27)
+      at <workspace>/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+      at TestContext.<anonymous> (<workspace>/tests/ui.test.tsx:356:38)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    name: 'TestingLibraryElementError'
+  }

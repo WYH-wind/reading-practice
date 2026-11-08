@@ -1,0 +1,7 @@
+
+> reading-practice@2.0.1 format:check
+> prettier --check src tests scripts/benchmark.ts scripts/notices.mjs scripts/test-report.mjs package.json tsconfig*.json src-tauri/tauri.conf.json src-tauri/capabilities/default.json
+
+Checking formatting...
+All matched files use Prettier code style!
+

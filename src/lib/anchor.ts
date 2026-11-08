@@ -24,7 +24,7 @@ export function splitParagraphs(content: string): string[] {
 export function computeQuoteContext(
   paraText: string,
   start: number,
-  end: number
+  end: number,
 ): { quotePrefix: string; quoteSuffix: string } {
   return {
     quotePrefix: paraText.slice(Math.max(0, start - QUOTE_CONTEXT), start),
@@ -34,6 +34,7 @@ export function computeQuoteContext(
 
 export interface LocateInput {
   paragraphIndex: number;
+  endParagraphIndex?: number;
   startOffset: number;
   endOffset: number;
   selectedText: string;
@@ -66,18 +67,30 @@ function matchFuzzy(text: string, pattern: string, loc: number): number {
   const posMid = dmp.match_main(text, mid, loc + midStart);
   if (posMid >= 0) {
     const start = posMid - midStart;
-    if (start >= 0 && start <= text.length && fuzzyEnough(text, start, pattern)) return start;
+    if (start >= 0 && start <= text.length && fuzzyEnough(text, start, pattern))
+      return start;
   }
   return -1;
 }
 
 /** 候选位置与存储 quote 上下文的共有字符数（prefix 从尾对齐 + suffix 从头对齐） */
-function contextAgreement(text: string, start: number, end: number, prefix: string, suffix: string): number {
+function contextAgreement(
+  text: string,
+  start: number,
+  end: number,
+  prefix: string,
+  suffix: string,
+): number {
   let agree = 0;
   if (prefix) {
     const before = text.slice(Math.max(0, start - prefix.length), start);
     let k = 0;
-    while (k < before.length && k < prefix.length && before[before.length - 1 - k] === prefix[prefix.length - 1 - k]) k++;
+    while (
+      k < before.length &&
+      k < prefix.length &&
+      before[before.length - 1 - k] === prefix[prefix.length - 1 - k]
+    )
+      k++;
     agree += k;
   }
   if (suffix) {
@@ -94,14 +107,25 @@ function contextAgreement(text: string, start: number, end: number, prefix: stri
  * 段内正常漂移通常保留大半上下文；段落增删导致段序漂移时，
  * 占据原段号的其他段落上下文吻合度趋近 0，会被拒绝并交给步骤 3 全文消歧。
  */
-function contextAgrees(text: string, start: number, end: number, prefix: string, suffix: string): boolean {
+function contextAgrees(
+  text: string,
+  start: number,
+  end: number,
+  prefix: string,
+  suffix: string,
+): boolean {
   if (!prefix && !suffix) return true;
   const total = prefix.length + suffix.length;
   if (total === 0) return true;
   return contextAgreement(text, start, end, prefix, suffix) / total >= 0.4;
 }
 
-function toAnchor(paras: string[], paraIndex: number, start: number, len: number): NoteAnchor {
+function toAnchor(
+  paras: string[],
+  paraIndex: number,
+  start: number,
+  len: number,
+): NoteAnchor {
   const paraText = paras[paraIndex];
   return {
     paragraphIndex: paraIndex,
@@ -111,18 +135,32 @@ function toAnchor(paras: string[], paraIndex: number, start: number, len: number
   };
 }
 
-export function locateAnchor(paras: string[], n: LocateInput): NoteAnchor | null {
+function locateSingleAnchor(
+  paras: string[],
+  n: LocateInput,
+): NoteAnchor | null {
   if (!n.selectedText) return null;
 
   // 1. 段内 position 精确匹配
   const cur = paras[n.paragraphIndex];
-  if (cur !== undefined && cur.slice(n.startOffset, n.endOffset) === n.selectedText) {
-    return toAnchor(paras, n.paragraphIndex, n.startOffset, n.selectedText.length);
+  if (
+    cur !== undefined &&
+    cur.slice(n.startOffset, n.endOffset) === n.selectedText
+  ) {
+    return toAnchor(
+      paras,
+      n.paragraphIndex,
+      n.startOffset,
+      n.selectedText.length,
+    );
   }
 
   // 2. 段内邻域模糊对齐，并通过 quote 上下文吻合度校验
   if (cur !== undefined) {
-    const hint = Math.min(Math.max(0, n.startOffset), Math.max(0, cur.length - 1));
+    const hint = Math.min(
+      Math.max(0, n.startOffset),
+      Math.max(0, cur.length - 1),
+    );
     const pos = matchFuzzy(cur, n.selectedText, hint);
     if (pos >= 0 && fuzzyEnough(cur, pos, n.selectedText)) {
       const end = pos + n.selectedText.length;
@@ -147,7 +185,13 @@ export function locateAnchor(paras: string[], n: LocateInput): NoteAnchor | null
       candidates.push({
         para,
         start: idx,
-        score: contextAgreement(text, idx, idx + n.selectedText.length, n.quotePrefix, n.quoteSuffix),
+        score: contextAgreement(
+          text,
+          idx,
+          idx + n.selectedText.length,
+          n.quotePrefix,
+          n.quoteSuffix,
+        ),
       });
       from = idx + 1;
     }
@@ -173,12 +217,82 @@ export function locateAnchor(paras: string[], n: LocateInput): NoteAnchor | null
   return null;
 }
 
+/** Multi-block anchors use the same quote matching rules in a canonical paragraph stream. */
+export function locateAnchor(
+  paras: string[],
+  n: LocateInput,
+): NoteAnchor | null {
+  const end = n.endParagraphIndex ?? n.paragraphIndex;
+  if (end === n.paragraphIndex) {
+    const found = locateSingleAnchor(paras, n);
+    return found ? { ...found, endParagraphIndex: found.paragraphIndex } : null;
+  }
+  const starts: number[] = [];
+  let offset = 0;
+  for (const p of paras) {
+    starts.push(offset);
+    offset += p.length + 2;
+  }
+  const joined = paras.join("\n\n");
+  const found = locateSingleAnchor([joined], {
+    ...n,
+    paragraphIndex: 0,
+    startOffset: (starts[n.paragraphIndex] ?? 0) + n.startOffset,
+    endOffset: (starts[end] ?? 0) + n.endOffset,
+  });
+  if (!found) return null;
+  function position(value: number) {
+    let p = starts.length - 1;
+    while (p > 0 && starts[p] > value) p--;
+    return {
+      p,
+      offset: Math.min(paras[p]?.length ?? 0, Math.max(0, value - starts[p])),
+    };
+  }
+  const start = position(found.startOffset),
+    last = position(found.endOffset);
+  return {
+    paragraphIndex: start.p,
+    endParagraphIndex: last.p,
+    startOffset: start.offset,
+    endOffset: last.offset,
+    quotePrefix: (paras[start.p] ?? "").slice(
+      Math.max(0, start.offset - QUOTE_CONTEXT),
+      start.offset,
+    ),
+    quoteSuffix: (paras[last.p] ?? "").slice(
+      last.offset,
+      last.offset + QUOTE_CONTEXT,
+    ),
+  };
+}
+export function rangesForNote(
+  n: Pick<
+    Note,
+    "paragraphIndex" | "endParagraphIndex" | "startOffset" | "endOffset"
+  >,
+  paras: string[],
+) {
+  const end = n.endParagraphIndex ?? n.paragraphIndex;
+  const result: { paragraphIndex: number; start: number; end: number }[] = [];
+  for (let p = n.paragraphIndex; p <= end && p < paras.length; p++)
+    result.push({
+      paragraphIndex: p,
+      start: p === n.paragraphIndex ? n.startOffset : 0,
+      end: p === end ? n.endOffset : paras[p].length,
+    });
+  return result;
+}
+
 export interface RelocationUpdate {
   id: string;
   anchor: NoteAnchor | null; // null = orphan
 }
 
-export function relocateNotes(paras: string[], notes: Note[]): RelocationUpdate[] {
+export function relocateNotes(
+  paras: string[],
+  notes: Note[],
+): RelocationUpdate[] {
   return notes.map((n) => {
     let anchor: NoteAnchor | null = null;
     try {
@@ -192,7 +306,11 @@ export function relocateNotes(paras: string[], notes: Note[]): RelocationUpdate[
 }
 
 /** 编辑正文保存后调用：对该文章全部标注执行重定位并回写（content 为 HTML 块或旧纯文本） */
-export async function relocateArticleNotes(repo: AppRepo, articleId: string, content: string): Promise<void> {
+export async function relocateArticleNotes(
+  repo: AppRepo,
+  articleId: string,
+  content: string,
+): Promise<void> {
   const notes = await repo.listByArticle(articleId);
   if (notes.length === 0) return;
   const paras = blockTexts(content);
@@ -211,11 +329,18 @@ export function normalizeTerm(selectedText: string): string {
 }
 
 /** 出处例句：由标注锚点从正文截取整句（不重复存储，设计方案 3） */
-export function extractSentence(paraText: string, start: number, end: number): string {
+export function extractSentence(
+  paraText: string,
+  start: number,
+  end: number,
+): string {
   const sentEnd = /[.!?]/;
   let s = 0;
   for (let i = Math.min(start, paraText.length) - 1; i >= 0; i--) {
-    if (sentEnd.test(paraText[i]) && (i + 1 >= paraText.length || /\s/.test(paraText[i + 1]))) {
+    if (
+      sentEnd.test(paraText[i]) &&
+      (i + 1 >= paraText.length || /\s/.test(paraText[i + 1]))
+    ) {
       s = i + 1;
       break;
     }
@@ -232,5 +357,9 @@ export function extractSentence(paraText: string, start: number, end: number): s
   if (raw.length <= MAX_SENTENCE) return raw;
   const from = Math.max(s, start - MAX_SENTENCE / 2);
   const to = Math.min(e, end + MAX_SENTENCE / 2);
-  return (from > s ? "…" : "") + paraText.slice(from, to).trim() + (to < e ? "…" : "");
+  return (
+    (from > s ? "…" : "") +
+    paraText.slice(from, to).trim() +
+    (to < e ? "…" : "")
+  );
 }

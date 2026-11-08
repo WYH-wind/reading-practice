@@ -1,285 +1,445 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReviewRating, VocabularyItem } from "../db/repo";
 import { repo } from "../db";
-import { extractSentence } from "../lib/anchor";
-import { blockTexts } from "../lib/html";
+import type { ReviewRating, VocabularyItem } from "../db/repo";
+import {
+  byDueOrder,
+  isDue,
+  isToday,
+  previewInterval,
+  RATING_LABEL,
+  RATING_VALUES,
+  cardValid,
+} from "../lib/review";
 import { ensureDict, lookupDict } from "../lib/dict";
-import { byDueOrder, isDue, previewInterval, RATING_LABEL, RATING_VALUES } from "../lib/review";
+import { localDateKey } from "../lib/activity";
 import { fmtDateTime } from "../fmt";
+import { RotateCcw, Volume2, ArrowRight, Pause } from "lucide-react";
+import { speakWord } from "../lib/speech";
 
-/**
- * 每日回顾（设计方案 11.1，FSRS / ts-fsrs）：
- * 出示词条 + 语境例句 → 回忆 → 显示答案（自己的笔记 / 词典释义）→ 自评四档。
- * 「先复习后新读」：当天到期（含当天 learning step）的词全部清空为止；
- * 答错/答对但仍在当天学步的词在队列尾部再现（Anki 学习步语义）。
- */
-
-interface QueueItem extends VocabularyItem {
-  requeued?: boolean;
+const SESSION = "reading-practice.review.session";
+interface Session {
+  date: string;
+  ids: string[];
+  done: number;
+  terms: string[];
 }
-
+function saved(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION) ?? "null");
+    return s?.date === localDateKey(new Date().toISOString()) &&
+      Array.isArray(s.ids)
+      ? s
+      : null;
+  } catch {
+    return null;
+  }
+}
 export default function ReviewPage({
   onOpenArticle,
   onReviewed,
 }: {
   onOpenArticle: (articleId: string, noteId: string) => void;
-  /** 每次评分后刷新导航栏到期徽章 */
   onReviewed: () => void;
 }) {
-  const [queue, setQueue] = useState<QueueItem[] | null>(null);
-  const [cursor, setCursor] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [done, setDone] = useState(0);
-  const [requeued, setRequeued] = useState(0);
-  const [suggestMastered, setSuggestMastered] = useState<string[]>([]);
-  const [sentences, setSentences] = useState<Record<string, string>>({});
-  const [dictGloss, setDictGloss] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const parasCache = useRef<Map<string, Promise<string[]>>>(new Map());
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const all = await repo.listVocab();
-        const due = all
-          .filter((v) => v.favorite && v.status === "learning" && isDue(v.dueAt))
-          .sort(byDueOrder);
-        if (alive) setQueue(due);
-        // 新词先到队列，词典释义作为「无笔记」答案的兜底
-        void ensureDict();
-      } catch (e) {
-        console.error(e);
-        if (alive) setError("读取失败：" + String(e));
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const current = queue && cursor < queue.length ? queue[cursor] : null;
-
-  // 展示卡片时补算出处例句 + 词典释义兜底
-  useEffect(() => {
-    if (!current) return;
-    setRevealed(false);
-    if (sentences[current.id] !== undefined) return;
-    let alive = true;
-    (async () => {
-      const src = current.sources[0];
-      if (src) {
-        let paras = parasCache.current.get(src.articleId);
-        if (!paras) {
-          paras = repo
-            .get(src.articleId)
-            .then((a) => (a ? blockTexts(a.content) : []))
-            .catch(() => []);
-          parasCache.current.set(src.articleId, paras);
-        }
-        const list = await paras;
-        const sentence =
-          list[src.paragraphIndex] !== undefined
-            ? extractSentence(list[src.paragraphIndex], src.startOffset, src.endOffset)
-            : src.selectedText;
-        if (alive) setSentences((prev) => ({ ...prev, [current.id]: sentence }));
-      }
-      const gloss = lookupDict(current.term)?.entry.translation;
-      if (alive && gloss) setDictGloss((prev) => ({ ...prev, [current.term]: gloss }));
-    })();
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id]);
-
-  const rate = useCallback(
-    async (rating: ReviewRating) => {
-      if (!current) return;
+  const [items, setItems] = useState<VocabularyItem[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState("");
+  const [session, setSession] = useState<Session | null>(saved),
+    [revealed, setRevealed] = useState(false),
+    [busy, setBusy] = useState(false),
+    [clock, setClock] = useState(Date.now());
+  const [gloss, setGloss] = useState(""),
+    [dictLoading, setDictLoading] = useState(false),
+    [answer, setAnswer] = useState(""),
+    [lastLog, setLastLog] = useState<string | null>(null),
+    [newToday, setNewToday] = useState(0);
+  const lock = useRef(false);
+  const refresh = useCallback(async () => {
+    try {
+      const [v, logs] = await Promise.all([
+        repo.listVocab(),
+        repo.listReviewLog(),
+      ]);
+      setItems(v);
+      setNewToday(
+        new Set(
+          logs
+            .filter(
+              (l) =>
+                l.newCard &&
+                !l.undoneAt &&
+                localDateKey(l.reviewedAt) ===
+                  localDateKey(new Date().toISOString()),
+            )
+            .map((l) => l.vocabId),
+        ).size,
+      );
       setError("");
-      try {
-        const { reviewCard } = await import("../lib/review");
-        const outcome = reviewCard(current.fsrsCard, rating);
-        await repo.reviewVocab(current.id, rating);
-        if (outcome.suggestMastered) setSuggestMastered((prev) => [...new Set([...prev, current.id])]);
-        if (outcome.intervalDays === 0) {
-          // 当天稍后到期（忘记 / learning step）：队列尾部再现
-          setQueue((q) => (q ? [...q, { ...current, fsrsCard: outcome.cardJson, dueAt: outcome.dueAt, requeued: true }] : q));
-          setRequeued((n) => n + 1);
-        }
-        setDone((n) => n + 1);
-        onReviewed();
-        setCursor((c) => c + 1);
-      } catch (e) {
-        console.error(e);
-        setError("保存复习结果失败：" + String(e));
-      }
-    },
-    [current, onReviewed]
-  );
-
-  // 键盘：空格/回车显示答案，1-4 评分
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (!current) return;
+    void refresh();
+    const t = setInterval(() => {
+      setClock(Date.now());
+      void refresh();
+    }, 15000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  useEffect(() => {
+    if (session) localStorage.setItem(SESSION, JSON.stringify(session));
+    else localStorage.removeItem(SESSION);
+  }, [session]);
+  const enabled = items.filter(
+    (v) => v.reviewEnabled !== false && v.status === "learning",
+  );
+  const due = enabled
+    .filter((v) => v.dueAt && isDue(v.dueAt, new Date(clock)))
+    .sort(byDueOrder);
+  const fresh = enabled.filter((v) => !v.dueAt).sort(byDueOrder);
+  const limit = Math.max(
+    0,
+    Number(localStorage.getItem("reading-practice.review.newLimit") ?? 10) -
+      newToday,
+  );
+  const ready = enabled
+    .filter(
+      (v) => session?.ids.includes(v.id) && isDue(v.dueAt, new Date(clock)),
+    )
+    .sort(byDueOrder);
+  const current = ready[0] ?? null;
+  const waiting = enabled
+    .filter(
+      (v) =>
+        session?.ids.includes(v.id) &&
+        v.dueAt &&
+        !isDue(v.dueAt, new Date(clock)) &&
+        isToday(v.dueAt, new Date(clock)),
+    )
+    .sort(byDueOrder);
+  useEffect(() => {
+    setRevealed(false);
+    setGloss("");
+    setAnswer("");
+    if (!current) return;
+    let alive = true;
+    setDictLoading(true);
+    void ensureDict()
+      .then(() => {
+        if (alive) setGloss(lookupDict(current.term)?.entry.translation ?? "");
+      })
+      .finally(() => {
+        if (alive) setDictLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [current?.id]);
+  const src = current?.sources.find((s) => !s.archived) ?? current?.sources[0];
+  const sentence = src?.sentence || src?.selectedText || "";
+  const notes =
+    current?.definition?.trim() ||
+    current?.sources
+      .map((s) => s.noteText.trim())
+      .filter(Boolean)
+      .join("\n") ||
+    gloss;
+  async function rate(rating: ReviewRating) {
+    if (!current || lock.current || !notes || !revealed) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await repo.reviewVocab(
+        current.id,
+        rating,
+        crypto.randomUUID(),
+      );
+      setLastLog(result.logId);
+      setSession((s) =>
+        s
+          ? {
+              ...s,
+              done: s.done + 1,
+              terms: [...new Set([...s.terms, current.id])],
+            }
+          : s,
+      );
+      setRevealed(false);
+      await refresh();
+      onReviewed();
+      setClock(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
       const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
+      if (
+        !current ||
+        busy ||
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        el?.matches('input,textarea,select,[contenteditable="true"]') ||
+        document.querySelector('[aria-modal="true"]')
+      )
+        return;
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         setRevealed(true);
-        return;
-      }
-      const n = Number(e.key);
-      if (revealed && n >= 1 && n <= 4) {
+      } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
         e.preventDefault();
-        void rate(n as ReviewRating);
+        void rateRef.current(Number(e.key) as ReviewRating);
       }
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [current, revealed, rate]);
-
-  if (error) {
-    return (
-      <div className="main-inner">
-        <h2 className="page-h2">每日回顾</h2>
-        <p className="form-error">{error}</p>
-      </div>
-    );
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [current?.id, revealed, busy]);
+  async function undo() {
+    if (!lastLog || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await repo.undoReview(lastLog);
+      setLastLog(null);
+      setSession((s) => (s ? { ...s, done: Math.max(0, s.done - 1) } : s));
+      await refresh();
+      onReviewed();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   }
-
-  if (!queue) {
-    return (
-      <div className="main-inner">
-        <h2 className="page-h2">每日回顾</h2>
-        <p className="page-sub">加载中…</p>
-      </div>
-    );
+  async function pause() {
+    if (!current) return;
+    try {
+      await repo.updateVocab(current.id, { reviewEnabled: false });
+      await refresh();
+      onReviewed();
+    } catch (e) {
+      setError(String(e));
+    }
   }
-
-  // ===== 会话结束 / 无到期 =====
-  if (!current) {
-    return (
-      <div className="main-inner">
-        <h2 className="page-h2">每日回顾</h2>
-        {done === 0 ? <EmptyToday /> : (
-          <div className="empty">
-            <div className="empty-icon">🌸</div>
-            <h3>今日回顾完成！</h3>
-            <p>
-              共复习 {done} 张卡片{requeued > 0 ? ` · 其中 ${requeued} 张稍后当天会再现` : ""}。
-              <br />
-              记忆已稳定的词（间隔 ≥30 天）可在词汇库标为「已掌握」。
-            </p>
-          </div>
-        )}
-      </div>
-    );
+  const cloze =
+    localStorage.getItem("reading-practice.review.cardMode") === "cloze";
+  function question() {
+    if (!cloze || !current) return sentence;
+    const term = src?.selectedText || current.surface || current.term;
+    const i = sentence.toLowerCase().indexOf(term.toLowerCase());
+    return i < 0
+      ? sentence
+      : sentence.slice(0, i) + "［　　］" + sentence.slice(i + term.length);
   }
-
-  // ===== 复习卡片 =====
-  const src = current.sources[0];
-  const sentence = sentences[current.id];
-  const notes = current.sources.map((s) => s.noteText.trim()).filter((t) => t !== "");
-  const gloss = dictGloss[current.term];
-  const answered = notes.length > 0 || !!gloss;
-
   return (
     <div className="main-inner review-inner">
-      <div className="review-head">
-        <h2 className="page-h2">每日回顾</h2>
-        <span className="review-progress">
-          {cursor + 1} / {queue.length} · 已完成 {done}
-        </span>
-      </div>
-      <p className="page-sub">先回忆，再看答案；评分决定下次出现的时间（快捷键：空格显示 · 1-4 评分）</p>
-
-      <div className="review-card">
-        <div className="review-term">{current.term}</div>
-        {sentence !== undefined && (
-          <div className="review-sentence">
-            {sentence}
-            {src && (
-              <button
-                className="review-src"
-                title="跳转正文出处"
-                onClick={() => onOpenArticle(src.articleId, src.noteId)}
-              >
-                出处 ↗
-              </button>
-            )}
-          </div>
-        )}
-
-        {revealed ? (
-          <div className="review-answer">
-            {notes.length === 0 && !gloss && (
-              <p className="review-answer-empty">这个词还没有笔记——词典与出处如下。</p>
-            )}
-            {notes.map((t, i) => (
-              <p key={i} className="review-note">
-                <span className="review-note-tag">笔记</span>
-                {t}
-              </p>
-            ))}
-            {!notes.length && gloss && (
-              <p className="review-note">
-                <span className="review-note-tag">词典</span>
-                {gloss}
-              </p>
-            )}
-            {suggestMastered.includes(current.id) && (
-              <p className="review-stable">🌱 记忆已稳定（间隔 ≥30 天），可在词汇库标为「已掌握」。</p>
-            )}
-            <div className="rating-row">
-              {RATING_VALUES.map((r) => (
-                <button key={r} className={"rate-btn rate-" + r} onClick={() => void rate(r)}>
-                  <span className="rate-label">{RATING_LABEL[r]}</span>
-                  <span className="rate-next">{previewInterval(current.fsrsCard, r)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <button className="reveal-btn" onClick={() => setRevealed(true)}>
-            {answered ? "显示答案（空格）" : "想好了？点这里显示（空格）"}
+      <div className="page-head">
+        <div>
+          <h1 className="page-h2">每日复习</h1>
+          <p className="page-sub">
+            先回忆，再看答案。每次评分按实际时间安排下一次复习。
+          </p>
+        </div>
+        <span className="spacer" />
+        {lastLog && (
+          <button className="btn" disabled={busy} onClick={() => void undo()}>
+            <RotateCcw size={16} />
+            撤销上一张
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-/** 无到期词：展示下一次到期时间 */
-function EmptyToday() {
-  const [next, setNext] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    repo.listVocab().then((all) => {
-      if (!alive) return;
-      const times = all
-        .filter((v) => v.favorite && v.status === "learning" && v.dueAt)
-        .map((v) => v.dueAt!)
-        .sort();
-      setNext(times[0] ?? null);
-    }).catch(() => setNext(null));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return (
-    <div className="empty">
-      <div className="empty-icon">🎉</div>
-      <h3>今日没有到期词汇</h3>
-      <p>
-        「先复习后新读」：读完文章收录的新词会自动进入这里。
-        {next && (
-          <>
-            <br />
-            下一次复习：{fmtDateTime(next)}
-          </>
-        )}
-      </p>
+      {error && (
+        <div className="inline-feedback error" role="alert">
+          {error}
+          <button className="btn" onClick={() => void refresh()}>
+            重试
+          </button>
+        </div>
+      )}
+      {loading ? (
+        <p role="status">正在读取复习资料…</p>
+      ) : !session ? (
+        <div className="review-start surface-card">
+          <span className="eyebrow">给今天留一小段时间</span>
+          <h2>本批可学习 {due.length + Math.min(fresh.length, limit)} 个词</h2>
+          <p>
+            到期旧词 {due.length} 个 · 新词 {Math.min(fresh.length, limit)} 个 ·
+            今日稍后{" "}
+            {
+              enabled.filter(
+                (v) => v.dueAt && !isDue(v.dueAt) && isToday(v.dueAt),
+              ).length
+            }{" "}
+            个
+          </p>
+          <button
+            className="btn btn-primary"
+            disabled={!due.length && !Math.min(fresh.length, limit)}
+            onClick={() =>
+              setSession({
+                date: localDateKey(new Date().toISOString()),
+                ids: [
+                  ...due.map((v) => v.id),
+                  ...fresh.slice(0, limit).map((v) => v.id),
+                ],
+                done: 0,
+                terms: [],
+              })
+            }
+          >
+            开始本批次 <ArrowRight size={16} />
+          </button>
+          <p className="muted">
+            新词每日上限可在设置中调整。没有到期时，可以继续阅读。
+          </p>
+        </div>
+      ) : !current ? (
+        <div className="review-start surface-card">
+          <h2>本批次暂时完成</h2>
+          <p>
+            已评分 {session.done} 次，涉及 {session.terms.length} 个词。
+          </p>
+          {waiting[0] && (
+            <p>
+              还有 {waiting.length} 个词稍后到期，最近一次在{" "}
+              {fmtDateTime(waiting[0].dueAt!)}。到时会自动出现在这里。
+            </p>
+          )}
+          <button className="btn btn-primary" onClick={() => setSession(null)}>
+            结束本批次
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="review-progress" aria-live="polite">
+            现在可答 {ready.length} · 稍后 {waiting.length} · 已评分{" "}
+            {session.done} 次
+          </div>
+          <div className="review-card">
+            <div className="review-term">
+              {cloze && !revealed ? "回忆句中词语" : current.term}
+              <button
+                className="dict-icon"
+                aria-label="朗读词语"
+                onClick={() => void speakWord(current.term)}
+              >
+                <Volume2 size={18} />
+              </button>
+            </div>
+            {!!sentence && (
+              <div className="review-sentence">
+                {revealed ? sentence : question()}
+                {src && !src.archived && (
+                  <button
+                    className="review-src"
+                    onClick={() => onOpenArticle(src.articleId, src.noteId)}
+                  >
+                    查看出处
+                  </button>
+                )}
+                {src?.archived && <span className="badge">归档语境</span>}
+              </div>
+            )}
+            {!cardValid(current.fsrsCard) && (
+              <p className="inline-feedback">
+                这张卡的旧排程数据不完整。原始数据会保留在备份与评分日志中，本次将按新卡重新安排。
+              </p>
+            )}
+            {revealed ? (
+              <div className="review-answer">
+                {dictLoading ? (
+                  <p role="status">正在读取本地词典…</p>
+                ) : notes ? (
+                  <p className="review-definition">{notes}</p>
+                ) : (
+                  <div>
+                    <p>这张卡还没有可用答案。补充释义后再评分，或先暂停。</p>
+                    <label className="sr-only" htmlFor="review-definition">
+                      补充释义
+                    </label>
+                    <textarea
+                      id="review-definition"
+                      className="answer-input"
+                      value={answer}
+                      onChange={(e) => setAnswer(e.target.value)}
+                      placeholder="写下本词在语境中的含义"
+                    />
+                    <button
+                      className="btn"
+                      disabled={!answer.trim() || busy}
+                      onClick={() => {
+                        void repo
+                          .updateVocab(current.id, {
+                            definition: answer.trim(),
+                          })
+                          .then(refresh)
+                          .catch((e) => setError(String(e)));
+                      }}
+                    >
+                      保存释义
+                    </button>
+                  </div>
+                )}
+                <div className="rating-row">
+                  {RATING_VALUES.map((r) => (
+                    <button
+                      key={r}
+                      className={"rate-btn rate-" + r}
+                      disabled={busy || dictLoading || !notes}
+                      onClick={() => void rate(r)}
+                    >
+                      <span>
+                        {r} · {RATING_LABEL[r]}
+                      </span>
+                      <span className="rate-next">
+                        {previewInterval(current.fsrsCard, r, new Date(clock))}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <button
+                className="reveal-btn"
+                disabled={busy}
+                onClick={() => setRevealed(true)}
+              >
+                显示答案 <kbd>空格</kbd>
+              </button>
+            )}
+            <div className="review-foot">
+              <button
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => void pause().catch((e) => setError(String(e)))}
+              >
+                <Pause size={14} />
+                暂停此词
+              </button>
+              <span className="spacer" />
+              <button
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => setSession(null)}
+              >
+                结束本批次
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

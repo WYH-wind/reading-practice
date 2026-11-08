@@ -12,6 +12,10 @@ export interface Article {
   learnedAt: string | null;
   /** 所属文件夹（null = 未分类，v1.6） */
   folderId: string | null;
+  revision?: number;
+  lastOpenedAt?: string | null;
+  readingPosition?: number;
+  deletedAt?: string | null;
 }
 
 export type NoteStyle = "underline" | "highlight";
@@ -22,6 +26,7 @@ export interface Note {
   id: string;
   articleId: string;
   paragraphIndex: number; // 第几段（从 0 起）
+  endParagraphIndex?: number;
   startOffset: number; // 段内起始字符偏移
   endOffset: number; // 段内结束字符偏移
   selectedText: string; // 选中原文（TextQuoteSelector.exact）

@@ -1,15 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import LibraryPage from "./pages/LibraryPage";
-import ReaderPage from "./pages/ReaderPage";
-import ReviewPage from "./pages/ReviewPage";
-import VocabularyPage from "./pages/VocabularyPage";
-import CalendarPage from "./pages/CalendarPage";
-import StatsPage from "./pages/StatsPage";
-import SettingsPage from "./pages/SettingsPage";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  BookOpen,
+  Library,
+  Repeat2,
+  BookMarked,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ArrowUp,
+} from "lucide-react";
 import { repo } from "./db";
-import { isDue } from "./lib/review";
 import { maybeAutoSnapshot } from "./lib/snapshots";
-
+import { hasNavigationGuard, navigateSafely } from "./lib/navigation";
+import { initializeAi } from "./lib/ai";
+import { isTauri } from "./db/env";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { APP_VERSION } from "./version";
+const LibraryPage = lazy(() => import("./pages/LibraryPage"));
+const ReaderPage = lazy(() => import("./pages/ReaderPage"));
+const ReviewPage = lazy(() => import("./pages/ReviewPage"));
+const VocabularyPage = lazy(() => import("./pages/VocabularyPage"));
+const CalendarPage = lazy(() => import("./pages/CalendarPage"));
+const StatsPage = lazy(() => import("./pages/StatsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 type View =
   | { name: "library" }
   | { name: "review" }
@@ -18,124 +40,236 @@ type View =
   | { name: "calendar" }
   | { name: "stats" }
   | { name: "settings" };
-
-const NAV: { key: View["name"]; label: string; icon: string }[] = [
-  { key: "library", label: "文章库", icon: "📚" },
-  { key: "review", label: "复习", icon: "🔁" },
-  { key: "vocab", label: "词汇库", icon: "🗂" },
-  { key: "calendar", label: "日历", icon: "📅" },
-  { key: "stats", label: "统计", icon: "📊" },
-  { key: "settings", label: "设置", icon: "⚙️" },
-];
-
+const NAV = [
+  { key: "library", label: "文章库", icon: Library },
+  { key: "review", label: "每日复习", icon: Repeat2 },
+  { key: "vocab", label: "词汇库", icon: BookMarked },
+  { key: "calendar", label: "学习日历", icon: CalendarDays },
+  { key: "stats", label: "学习统计", icon: ChartNoAxesCombined },
+  { key: "settings", label: "设置", icon: Settings },
+] as const;
 export default function App() {
-  const [view, setView] = useState<View>({ name: "library" });
-  const [showTop, setShowTop] = useState(false);
-  const [dueCount, setDueCount] = useState(0);
-  const mainRef = useRef<HTMLElement>(null);
-
-  /** 到期词数（导航徽章 + 侧栏复习卡）：启动/每次导航/复习评分后刷新 */
+  const [view, setView] = useState<View>({ name: "library" }),
+    [dueCount, setDueCount] = useState(0),
+    [showTop, setShowTop] = useState(false),
+    [notice, setNotice] = useState("");
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem("reading-practice.navCollapsed") === "1",
+  );
+  const main = useRef<HTMLElement>(null),
+    positions = useRef(new Map<string, number>()),
+    readingTimer = useRef<ReturnType<typeof setTimeout>>();
+  const go = useCallback(
+    (next: View) => {
+      void navigateSafely(() => {
+        if (main.current)
+          positions.current.set(view.name, main.current.scrollTop);
+        setView(next);
+      });
+    },
+    [view.name],
+  );
   const refreshDue = useCallback(() => {
-    repo
-      .listVocab()
-      .then((vocab) =>
-        setDueCount(vocab.filter((v) => v.favorite && v.status === "learning" && isDue(v.dueAt)).length)
-      )
-      .catch(console.error);
+    void repo
+      .reviewCounts()
+      .then((v) => setDueCount(v.due))
+      .catch(() => {});
   }, []);
-
   useEffect(() => {
     refreshDue();
+    void initializeAi().catch((e) =>
+      setNotice("AI 凭据迁移未完成：" + String(e)),
+    );
     void maybeAutoSnapshot(repo);
+    const refresh = () => {
+      refreshDue();
+      void maybeAutoSnapshot(repo);
+    };
+    const t = setInterval(refresh, 60000);
+    window.addEventListener("rp-data", refreshDue);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("rp-data", refreshDue);
+      window.removeEventListener("focus", refresh);
+    };
   }, [refreshDue]);
-
   useEffect(() => {
-    refreshDue();
-    mainRef.current?.scrollTo({ top: 0 });
+    clearTimeout(readingTimer.current);
+    main.current?.scrollTo({
+      top:
+        view.name === "library" ? (positions.current.get("library") ?? 0) : 0,
+    });
     setShowTop(false);
-  }, [view.name, refreshDue]);
-
+    refreshDue();
+  }, [view, refreshDue]);
+  useEffect(() => {
+    function before(e: BeforeUnloadEvent) {
+      if (hasNavigationGuard()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    }
+    window.addEventListener("beforeunload", before);
+    let alive = true,
+      unlisten: (() => void) | undefined;
+    if (isTauri)
+      void import("@tauri-apps/api/window").then(
+        async ({ getCurrentWindow }) => {
+          const win = getCurrentWindow();
+          const stop = await win.onCloseRequested((e) => {
+            if (hasNavigationGuard()) {
+              e.preventDefault();
+              void navigateSafely(() => {
+                void win.destroy();
+              });
+            }
+          });
+          if (alive) unlisten = stop;
+          else stop();
+        },
+      );
+    return () => {
+      alive = false;
+      window.removeEventListener("beforeunload", before);
+      unlisten?.();
+    };
+  }, []);
+  function scroll() {
+    const el = main.current;
+    if (!el) return;
+    setShowTop(el.scrollTop > 300);
+    if (view.name !== "reader") return;
+    const id = view.id;
+    clearTimeout(readingTimer.current);
+    readingTimer.current = setTimeout(() => {
+      const top = el.getBoundingClientRect().top + 80;
+      const paragraphs = [...el.querySelectorAll<HTMLElement>("[data-para]")];
+      let index = 0;
+      for (const p of paragraphs) {
+        if (p.getBoundingClientRect().top <= top)
+          index = Number(p.dataset.para);
+      }
+      void repo.markOpened(id, index).catch(() => {});
+    }, 1000);
+  }
   return (
-    <div className="app">
-      <aside className="side">
-        <div className="brand">🌸 阅读练习</div>
+    <div className={"app" + (collapsed ? " nav-collapsed" : "")}>
+      <aside className="side" aria-label="主导航">
+        <div className="brand">
+          <BookOpen size={23} />
+          <span>阅读练习</span>
+        </div>
+        <button
+          className="nav-toggle"
+          aria-label={collapsed ? "展开导航" : "收起导航"}
+          onClick={() =>
+            setCollapsed((v) => {
+              localStorage.setItem(
+                "reading-practice.navCollapsed",
+                v ? "0" : "1",
+              );
+              return !v;
+            })
+          }
+        >
+          {collapsed ? (
+            <PanelLeftOpen size={18} />
+          ) : (
+            <PanelLeftClose size={18} />
+          )}
+        </button>
+        <div className="nav-group-label">学习空间</div>
         {NAV.map((n) => (
           <button
             key={n.key}
             className={"nav-item" + (view.name === n.key ? " active" : "")}
-            onClick={() => setView({ name: n.key } as View)}
+            aria-current={view.name === n.key ? "page" : undefined}
+            title={n.label}
+            onClick={() => go({ name: n.key })}
           >
-            <span className="nav-icon" aria-hidden>
-              {n.icon}
-            </span>
-            {n.label}
-            {n.key === "review" && dueCount > 0 && <span className="nav-badge">{dueCount}</span>}
+            <n.icon size={19} aria-hidden />
+            <span className="nav-label">{n.label}</span>
+            {n.key === "review" && dueCount > 0 && (
+              <span className="nav-badge">{dueCount}</span>
+            )}
           </button>
         ))}
-        {dueCount > 0 ? (
-          <div className="side-task">
-            <div className="st-head">🌸 今日待复习</div>
-            <div className="st-num">
-              {dueCount}
-              <span>词到期</span>
-            </div>
-            <button className="btn btn-primary btn-block" onClick={() => setView({ name: "review" })}>
-              开始回顾
+        <div className="side-foot">
+          <span>本地优先 · 离线可读</span>
+          <span>v{APP_VERSION}</span>
+        </div>
+      </aside>
+      <main className="main" ref={main} onScroll={scroll} id="main-content">
+        {notice && (
+          <div className="inline-feedback error" role="alert">
+            {notice}
+            <button className="btn" onClick={() => setNotice("")}>
+              关闭
             </button>
           </div>
-        ) : (
-          <div className="side-task quiet">
-            <div className="st-head">🌸 今日复习</div>
-            <div className="st-sub">暂无到期词汇，去读一篇文章收录新词吧。</div>
-          </div>
         )}
-        <div className="side-foot">v1.7 · FSRS 复习 + 词典 + AI 助手</div>
-      </aside>
-      <main
-        className="main"
-        ref={mainRef}
-        onScroll={(e) => setShowTop(e.currentTarget.scrollTop > 80)}
-      >
-        {view.name === "library" && (
-          <LibraryPage
-            onOpen={(id) => setView({ name: "reader", id })}
-            dueCount={dueCount}
-            onGoReview={() => setView({ name: "review" })}
-          />
-        )}
-        {view.name === "review" && (
-          <ReviewPage
-            onOpenArticle={(articleId, noteId) => setView({ name: "reader", id: articleId, focusNoteId: noteId })}
-            onReviewed={refreshDue}
-          />
-        )}
-        {view.name === "reader" && (
-          <ReaderPage
-            id={view.id}
-            focusNoteId={view.focusNoteId}
-            onBack={() => setView({ name: "library" })}
-            onNavigate={(nextId) => setView({ name: "reader", id: nextId })}
-            onOpenSettings={() => setView({ name: "settings" })}
-          />
-        )}
-        {view.name === "vocab" && (
-          <VocabularyPage
-            onOpenArticle={(articleId, noteId) => setView({ name: "reader", id: articleId, focusNoteId: noteId })}
-            onGoLibrary={() => setView({ name: "library" })}
-          />
-        )}
-        {view.name === "calendar" && <CalendarPage />}
-        {view.name === "stats" && <StatsPage />}
-        {view.name === "settings" && <SettingsPage />}
+        <ErrorBoundary key={view.name}>
+          <Suspense
+            fallback={
+              <p className="page-loading" role="status">
+                正在打开学习空间…
+              </p>
+            }
+          >
+            {view.name === "library" && (
+              <LibraryPage
+                onOpen={(id) => go({ name: "reader", id })}
+                dueCount={dueCount}
+                onGoReview={() => go({ name: "review" })}
+              />
+            )}
+            {view.name === "reader" && (
+              <ReaderPage
+                key={view.id}
+                id={view.id}
+                focusNoteId={view.focusNoteId}
+                onBack={() => go({ name: "library" })}
+                onNavigate={(id) => go({ name: "reader", id })}
+                onOpenSettings={() => go({ name: "settings" })}
+              />
+            )}
+            {view.name === "review" && (
+              <ReviewPage
+                onOpenArticle={(id, note) =>
+                  go({ name: "reader", id, focusNoteId: note })
+                }
+                onReviewed={refreshDue}
+              />
+            )}
+            {view.name === "vocab" && (
+              <VocabularyPage
+                onOpenArticle={(id, note) =>
+                  go({ name: "reader", id, focusNoteId: note })
+                }
+                onGoLibrary={() => go({ name: "library" })}
+              />
+            )}
+            {view.name === "calendar" && <CalendarPage />}
+            {view.name === "stats" && <StatsPage />}
+            {view.name === "settings" && <SettingsPage />}
+          </Suspense>
+        </ErrorBoundary>
       </main>
       {showTop && (
         <button
           className="back-top"
           aria-label="回到顶部"
-          title="回到顶部"
-          onClick={() => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={() =>
+            main.current?.scrollTo({
+              top: 0,
+              behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                ? "auto"
+                : "smooth",
+            })
+          }
         >
-          ↑
+          <ArrowUp size={18} />
         </button>
       )}
     </div>

@@ -10,15 +10,31 @@ export type VocabStatus = "learning" | "mastered" | "ignored";
 export interface ArticleRepo {
   list(opts: { query: string; sort: "date" | "title" }): Promise<Article[]>;
   get(id: string): Promise<Article | null>;
-  create(input: { title: string; subtitle: string; content: string; folderId?: string | null }): Promise<Article>;
-  update(id: string, input: { title: string; subtitle: string; content: string }): Promise<void>;
+  create(input: {
+    title: string;
+    subtitle: string;
+    content: string;
+    folderId?: string | null;
+  }): Promise<Article>;
+  update(
+    id: string,
+    input: {
+      title: string;
+      subtitle: string;
+      content: string;
+      expectedRevision?: number;
+    },
+  ): Promise<void>;
   remove(id: string): Promise<void>;
   setStatus(id: string, learned: boolean): Promise<void>;
+  markOpened(id: string, position?: number): Promise<void>;
+  listRevisions(id: string): Promise<ArticleRevision[]>;
 }
 
 export interface NoteCreateInput {
   articleId: string;
   paragraphIndex: number;
+  endParagraphIndex?: number;
   startOffset: number;
   endOffset: number;
   selectedText: string;
@@ -26,11 +42,13 @@ export interface NoteCreateInput {
   style: NoteStyle;
   quotePrefix: string;
   quoteSuffix: string;
+  collect?: boolean;
 }
 
 /** 重定位成功后的新锚点（TextPosition + 新的 quote 上下文） */
 export interface NoteAnchor {
   paragraphIndex: number;
+  endParagraphIndex?: number;
   startOffset: number;
   endOffset: number;
   quotePrefix: string;
@@ -42,7 +60,10 @@ export interface NoteAnchor {
 export interface NoteRepo {
   listByArticle(articleId: string): Promise<Note[]>;
   createNote(input: NoteCreateInput): Promise<Note>;
-  updateNote(id: string, input: { noteText: string; style: NoteStyle }): Promise<void>;
+  updateNote(
+    id: string,
+    input: { noteText: string; style: NoteStyle; collect?: boolean },
+  ): Promise<void>;
   /** 重定位：回写新的 position 与 quote 上下文，anchor_status 置回 anchored */
   relocateNote(id: string, anchor: NoteAnchor): Promise<void>;
   /** 重定位失败：anchor_status='orphan'，不出现在正文（设计方案 6.1） */
@@ -50,7 +71,54 @@ export interface NoteRepo {
   removeNote(id: string): Promise<void>;
 }
 
-export type AppRepo = ArticleRepo & NoteRepo & VocabRepo & ActivityRepo & BackupRepo & FolderRepo;
+export interface TrashItem {
+  id: string;
+  kind: "article" | "note" | "vocabulary";
+  label: string;
+  deletedAt: string;
+}
+export interface ArticleRevision {
+  id: string;
+  articleId: string;
+  revision: number;
+  title: string;
+  subtitle: string;
+  content: string;
+  createdAt: string;
+}
+export interface ImportReport {
+  added: number;
+  updated: number;
+  skipped: number;
+  conflicts: string[];
+}
+export interface ReviewResult {
+  logId: string;
+  cardJson: string;
+  dueAt: string;
+  intervalDays: number;
+  suggestMastered: boolean;
+}
+export interface ReviewLog {
+  id: string;
+  vocabId: string;
+  rating: ReviewRating;
+  reviewedAt: string;
+  undoneAt: string | null;
+  newCard?: boolean;
+}
+export interface TrashRepo {
+  listTrash(): Promise<TrashItem[]>;
+  restore(kind: TrashItem["kind"], id: string): Promise<void>;
+  purge(kind: TrashItem["kind"], id: string): Promise<void>;
+}
+export type AppRepo = ArticleRepo &
+  NoteRepo &
+  VocabRepo &
+  ActivityRepo &
+  BackupRepo &
+  FolderRepo &
+  TrashRepo;
 
 /** 文件夹（v1.6：文章库左侧分类侧栏，拖拽归类） */
 export interface Folder {
@@ -66,6 +134,10 @@ export interface FolderRepo {
   removeFolder(id: string): Promise<void>;
   /** 拖拽归类：folderId 传 null = 移入未分类 */
   setArticleFolder(articleId: string, folderId: string | null): Promise<void>;
+  setArticlesFolder(
+    articleIds: string[],
+    folderId: string | null,
+  ): Promise<void>;
 }
 
 /** 单日活动计数（本地时区日期，日历/统计共用，设计方案 4.5/4.6；v1.4 起含复习） */
@@ -80,6 +152,7 @@ export interface ActivityDay {
   learned: number;
   /** 当天完成复习的词汇数（v1.4：复习也算学习行为，保持连续打卡） */
   reviews: number;
+  reading?: number;
 }
 
 export interface ActivityRepo {
@@ -96,13 +169,18 @@ export interface BackupData {
   vocabulary: Record<string, unknown>[];
   vocab_sources: Record<string, unknown>[];
   folders?: Record<string, unknown>[];
+  review_logs?: Record<string, unknown>[];
+  activity_events?: Record<string, unknown>[];
+  article_revisions?: Record<string, unknown>[];
+  clientData?: Record<string, string>;
 }
 
-export type ImportMode = "overwrite" | "merge";
+export type ImportMode = "overwrite" | "merge" | "newer";
 
 export interface BackupRepo {
   exportAll(): Promise<BackupData>;
-  importAll(data: BackupData, mode: ImportMode): Promise<void>;
+  importAll(data: BackupData, mode: ImportMode): Promise<ImportReport>;
+  previewImport(data: BackupData, mode: ImportMode): Promise<ImportReport>;
 }
 
 /** 词汇出处：一条笔记在某篇文章中的锚点（设计方案 4.4） */
@@ -118,6 +196,9 @@ export interface VocabSourceRef {
   startOffset: number;
   endOffset: number;
   noteDate: string;
+  endParagraphIndex?: number;
+  archived?: boolean;
+  sentence?: string;
 }
 
 export interface VocabularyItem {
@@ -131,6 +212,10 @@ export interface VocabularyItem {
   dueAt: string | null;
   /** ts-fsrs 卡片状态 JSON（null = 新词） */
   fsrsCard: string | null;
+  reviewEnabled?: boolean;
+  definition?: string;
+  lemma?: string;
+  surface?: string;
 }
 
 /** FSRS 评分（ts-fsrs Rating：1 忘记 / 2 困难 / 3 良好 / 4 简单） */
@@ -138,10 +223,26 @@ export type ReviewRating = 1 | 2 | 3 | 4;
 
 export interface VocabRepo {
   /** 全量词汇 + 出处（数据量个人级，页面本地筛选/排序） */
-  listVocab(): Promise<VocabularyItem[]>;
-  updateVocab(id: string, input: { favorite?: boolean; status?: VocabStatus }): Promise<void>;
+  listVocab(opts?: { sources?: boolean }): Promise<VocabularyItem[]>;
+  reviewCounts(): Promise<{ due: number; fresh: number }>;
+  updateVocab(
+    id: string,
+    input: {
+      favorite?: boolean;
+      status?: VocabStatus;
+      reviewEnabled?: boolean;
+      definition?: string;
+    },
+  ): Promise<void>;
   /** FSRS 复习：按评分更新卡片状态与到期时间（设计方案 11.1） */
-  reviewVocab(id: string, rating: ReviewRating): Promise<void>;
+  reviewVocab(
+    id: string,
+    rating: ReviewRating,
+    requestId?: string,
+  ): Promise<ReviewResult>;
+  undoReview(logId: string): Promise<void>;
+  listReviewLog(): Promise<ReviewLog[]>;
+  collectNote(noteId: string): Promise<void>;
   /** 彻底删除（区别于取消收藏 / 不再收录） */
   removeVocab(id: string): Promise<void>;
 }

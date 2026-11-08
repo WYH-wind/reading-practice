@@ -1,0 +1,13 @@
+
+> reading-practice@2.0.1 test:legacy
+> node --import tsx scripts/anchor.test.ts && node --import tsx scripts/html.test.ts && node --import tsx scripts/review.test.ts && node --import tsx scripts/highlight.test.ts
+
+
+✅ 21 passed, 0 failed
+
+✅ 14 passed, 0 failed
+
+14 passed, 0 failed
+
+21 passed, 0 failed
+

@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "identifier": "com.wyh.readingpractice",
+  "architecture": "aarch64",
+  "dmg": "/Users/wyh/Documents/reading practice/src-tauri/target/release/bundle/dmg/阅读练习_2.0.0_aarch64.dmg",
+  "dmgBytes": 9033841,
+  "dmgSha256": "805170c0e69b82bb8b3f922250f79f6ac4ab04a98093b7efbffdd4194fa76840",
+  "binarySha256": "18f6672d60afb4270ef15580271f50cd5305498134736a4a75ab4942118165ce",
+  "signing": "No Developer ID identity configured; not notarized",
+  "hdiutilVerify": "VALID"
+}

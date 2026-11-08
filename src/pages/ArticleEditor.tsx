@@ -1,14 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Article } from "../types";
 import { repo } from "../db";
-import { relocateArticleNotes } from "../lib/anchor";
 import { blockTexts, ensureArticleHtml } from "../lib/html";
+import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
+import { useLeaveGuard } from "../components/useLeaveGuard";
+import Dialog from "../components/Dialog";
 import RichEditor from "../components/RichEditor";
-
-/** 标题留空时自动取正文首个非空段 */
-function deriveTitle(content: string): string {
-  return blockTexts(ensureArticleHtml(content)).find((t) => t.trim() !== "")?.trim() ?? "";
-}
 
 export default function ArticleEditor({
   article,
@@ -17,55 +14,125 @@ export default function ArticleEditor({
   onSaved,
 }: {
   article: Article | null;
-  /** 新建文章落入的文件夹（v1.6，文章库当前选中分类） */
   folderId?: string | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }) {
-  const [title, setTitle] = useState(article?.title ?? "");
-  const [subtitle, setSubtitle] = useState(article?.subtitle ?? "");
-  const [content, setContent] = useState(article ? ensureArticleHtml(article.content) : "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function save() {
+  // The identity and base revision are captured once; changing parent props cannot redirect this save.
+  const [session] = useState(() => {
+    const draft = loadDraft(article?.id ?? null);
+    return {
+      articleId: article?.id ?? null,
+      baseRevision: draft?.baseRevision ?? article?.revision ?? 1,
+      draft,
+    };
+  });
+  const original = useRef({
+    title: article?.title ?? "",
+    subtitle: article?.subtitle ?? "",
+    content: article ? ensureArticleHtml(article.content) : "",
+  });
+  const [title, setTitle] = useState(
+    session.draft?.title ?? original.current.title,
+  );
+  const [subtitle, setSubtitle] = useState(
+    session.draft?.subtitle ?? original.current.subtitle,
+  );
+  const [content, setContent] = useState(
+    session.draft?.content ?? original.current.content,
+  );
+  const [saving, setSaving] = useState(false),
+    [error, setError] = useState(""),
+    [draftError, setDraftError] = useState("");
+  const lock = useRef(false);
+  const dirty =
+    title !== original.current.title ||
+    subtitle !== original.current.subtitle ||
+    ensureArticleHtml(content) !== ensureArticleHtml(original.current.content);
+  useEffect(() => {
+    if (!dirty) return;
+    try {
+      saveDraft({
+        articleId: session.articleId,
+        baseRevision: session.baseRevision,
+        title,
+        subtitle,
+        content,
+        updatedAt: new Date().toISOString(),
+      });
+      setDraftError("");
+    } catch {
+      setDraftError("本机草稿空间不足，请及时保存文章");
+    }
+  }, [title, subtitle, content, dirty, session]);
+  async function save(asCopy = false): Promise<boolean> {
+    if (lock.current) return false;
     if (!blockTexts(ensureArticleHtml(content)).join("").trim()) {
       setError("正文不能为空");
-      return;
+      return false;
     }
+    lock.current = true;
     setSaving(true);
     setError("");
     try {
-      if (article) {
-        let t = title.trim();
-        if (!t) t = deriveTitle(content); // 标题被清空时同样自动获取
-        await repo.update(article.id, { title: t || "无标题", subtitle, content });
-        // 修改正文可能使已有标注偏移：保存时执行重定位（设计方案 4.1 / 6.1）
-        await relocateArticleNotes(repo, article.id, content);
-      } else {
-        let t = title.trim();
-        if (!t) t = deriveTitle(content);
-        await repo.create({ title: t || "无标题", subtitle, content, folderId: folderId ?? null });
-      }
-      onSaved();
+      const input = {
+        title:
+          title.trim() || blockTexts(content)[0]?.slice(0, 120) || "无标题",
+        subtitle,
+        content: ensureArticleHtml(content),
+      };
+      if (session.articleId && !asCopy)
+        await repo.update(session.articleId, {
+          ...input,
+          expectedRevision: session.baseRevision,
+        });
+      else
+        await repo.create({
+          ...input,
+          folderId: folderId ?? article?.folderId ?? null,
+        });
+      clearDraft(session.articleId);
+      await onSaved();
+      return true;
     } catch (e) {
-      setError("保存失败：" + String(e));
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      lock.current = false;
       setSaving(false);
     }
   }
-
+  function discard() {
+    clearDraft(session.articleId);
+  }
+  const leave = useLeaveGuard(dirty, () => save(), discard, saving);
+  async function close() {
+    if (await leave.check()) onClose();
+  }
   return (
-    <div className="modal-overlay">
-      <div className="modal modal-wide" role="dialog" aria-label={article ? "编辑文章" : "新建文章"}>
-        <h3 className="modal-title">{article ? "编辑文章" : "新建文章"}</h3>
+    <>
+      <Dialog
+        title={session.articleId ? "编辑文章" : "新建文章"}
+        onClose={() => void close()}
+        busy={saving}
+        wide
+      >
+        <div className="editor-state" role="status">
+          {draftError ||
+            (session.draft
+              ? "已恢复本机草稿"
+              : dirty
+                ? "草稿已保存在本机"
+                : "编辑正文与格式，保存后标注会一起更新")}
+        </div>
         <div className="field">
           <label htmlFor="art-title">标题</label>
           <input
             id="art-title"
             type="text"
-            placeholder="文章标题（留空则自动取正文首段）"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            placeholder="留空自动取正文首段"
           />
         </div>
         <div className="field">
@@ -73,25 +140,46 @@ export default function ArticleEditor({
           <input
             id="art-subtitle"
             type="text"
-            placeholder="副标题（可选）"
             value={subtitle}
             onChange={(e) => setSubtitle(e.target.value)}
           />
         </div>
         <div className="field">
-          <label>正文（回车分段 · 选中文字加粗/斜体/下划线 · 标题行会进入左侧段落锚点）</label>
+          <label>正文</label>
           <RichEditor initialHtml={content} onChange={setContent} />
         </div>
-        {error && <p className="form-error">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="modal-actions">
-          <button className="btn" onClick={onClose} disabled={saving}>
+          <button
+            className="btn"
+            disabled={saving}
+            onClick={() => void close()}
+          >
             取消
           </button>
-          <button className="btn btn-primary" onClick={save} disabled={saving}>
-            {saving ? "保存中…" : "保存"}
+          {error.includes("编辑会话") && (
+            <button
+              className="btn"
+              disabled={saving}
+              onClick={() => void save(true)}
+            >
+              保存为新文章
+            </button>
+          )}
+          <button
+            className="btn btn-primary"
+            disabled={saving}
+            onClick={() => void save()}
+          >
+            {saving ? "保存中…" : "保存文章"}
           </button>
         </div>
-      </div>
-    </div>
+      </Dialog>
+      {leave.dialog}
+    </>
   );
 }

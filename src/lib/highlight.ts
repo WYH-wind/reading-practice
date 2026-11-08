@@ -52,7 +52,10 @@ const TOKEN_RE = /[A-Za-z][A-Za-z'’-]*/g;
  * 低频词区间：按 token 扫描，isRare 判定（词典词频阈值由调用方闭包）。
  * 同一 token 只查一次词典（Map 去重）；命中区间非重叠、升序。
  */
-export function findRareRanges(text: string, isRare: (word: string) => boolean): TextRange[] {
+export function findRareRanges(
+  text: string,
+  isRare: (word: string) => boolean,
+): TextRange[] {
   const ranges: TextRange[] = [];
   const cache = new Map<string, boolean>();
   for (const m of text.matchAll(TOKEN_RE)) {
@@ -77,7 +80,9 @@ export function findRareRanges(text: string, isRare: (word: string) => boolean):
 /** 默认低频阈值：BNC/COCA 词频排名 ≥20000，或词表排名 0（60000 常用词之外） */
 export const RARE_FREQ_THRESHOLD = 20000;
 
-export function makeRareChecker(lookup: (w: string) => { freq: number } | null): (w: string) => boolean {
+export function makeRareChecker(
+  lookup: (w: string) => { freq: number } | null,
+): (w: string) => boolean {
   return (w) => {
     const entry = lookup(w);
     if (!entry) return false;
@@ -101,18 +106,25 @@ export function paraLabels(texts: string[]): string[] {
     // 无闭括号时要求后随分隔符（空格/标点），有闭括号时括号本身即分隔（如 "（A）For"）。
     const label = (
       re: RegExp,
-      transform: (raw: string) => { kind: "letter" | "number"; value: string }
+      transform: (raw: string) => { kind: "letter" | "number"; value: string },
     ): { kind: "letter" | "number"; value: string } | null => {
       const m = re.exec(s);
       if (!m) return null;
       const closed = /[\)）]/.test(m[0]);
       const after = s[m[0].length];
-      if (after !== undefined && !closed && !/[\s.、)．:：,，]/.test(after)) return null;
+      if (after !== undefined && !closed && !/[\s.、)．:：,，]/.test(after))
+        return null;
       return transform(m[1]);
     };
-    const L = label(/^[\(（]?\s*([A-Za-z])(?:\s*[\)）])?/, (raw) => ({ kind: "letter", value: raw.toUpperCase() }));
+    const L = label(/^[\(（]?\s*([A-Za-z])(?:\s*[\)）])?/, (raw) => ({
+      kind: "letter",
+      value: raw.toUpperCase(),
+    }));
     if (L) return L;
-    const N = label(/^[\(（]?\s*(\d{1,2})(?:\s*[\)）])?/, (raw) => ({ kind: "number", value: raw }));
+    const N = label(/^[\(（]?\s*(\d{1,2})(?:\s*[\)）])?/, (raw) => ({
+      kind: "number",
+      value: raw,
+    }));
     if (N) return N;
     return null;
   });

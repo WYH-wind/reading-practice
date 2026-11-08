@@ -1,0 +1,12 @@
+✔ memory [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (1.939959ms)
+✔ memory [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (2.691958ms)
+✔ sqlite [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (2.03975ms)
+✔ sqlite [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (1.451125ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 151.887583

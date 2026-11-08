@@ -50,13 +50,20 @@ export function ensureDict(): Promise<boolean> {
         words = new Map(
           data.words.map((w) => [
             w[0],
-            { word: w[0], phonetic: w[1], translation: w[2], tags: w[3] ? w[3].split(" ") : [], freq: w[4] },
-          ])
+            {
+              word: w[0],
+              phonetic: w[1],
+              translation: w[2],
+              tags: w[3] ? w[3].split(" ") : [],
+              freq: w[4],
+            },
+          ]),
         );
         forms = data.forms;
         return true;
       } catch (e) {
         console.warn("词典数据加载失败（点词释义降级，不影响其他功能）:", e);
+        loading = null;
         return false;
       }
     })();
@@ -69,7 +76,11 @@ const WORD_RE = /[A-Za-z]/;
 /** 查词：直查 → 词形反查（ran→run）→ null。入参去引号/标点、小写。 */
 export function lookupDict(raw: string): DictResult | null {
   if (!words || !forms) return null;
-  const w = raw.trim().toLowerCase().replace(/[’]/g, "'").replace(/^[^a-z']+|[^a-z']+$/g, "");
+  const w = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[’]/g, "'")
+    .replace(/^[^a-z']+|[^a-z']+$/g, "");
   if (!w || !WORD_RE.test(w) || w.length > 40) return null;
   const direct = words.get(w);
   if (direct) return { entry: direct };

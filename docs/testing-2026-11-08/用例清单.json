@@ -1,0 +1,1416 @@
+{
+  "version": "2.0.1",
+  "cases": [
+    {
+      "id": "ACT-01",
+      "title": "收藏文章不算学习，阅读/标注/完成/复习分别算学习",
+      "source": "tests/activity.test.ts",
+      "executions": [
+        {
+          "name": "[ACT-01] 收藏文章不算学习，阅读/标注/完成/复习分别算学习",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "合成某日只有新增文章或分别有四类学习行为",
+      "steps": "调用 isLearningDay",
+      "expected": "收藏文章不计学习；阅读/笔记/完成/复习分别计入"
+    },
+    {
+      "id": "ACT-02",
+      "title": "今天尚未学习从昨天累计，断档停止，累计天数排除收藏日",
+      "source": "tests/activity.test.ts",
+      "executions": [
+        {
+          "name": "[ACT-02] 今天尚未学习从昨天累计，断档停止，累计天数排除收藏日",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "今天仅收藏，昨天前天学习，更早一天断档",
+      "steps": "算连续与累计天数",
+      "expected": "从昨天连续 2 天；累计 3 天；收藏日不混入"
+    },
+    {
+      "id": "ACT-03",
+      "title": "闰年跨月和跨年连续天数不遗漏",
+      "source": "tests/activity.test.ts",
+      "executions": [
+        {
+          "name": "[ACT-03] 闰年跨月和跨年连续天数不遗漏",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "闰年 2/28、2/29、3/1 和跨年 12/31、1/1",
+      "steps": "分别计算连续天数",
+      "expected": "闰年连续 3 天；跨年连续 2 天"
+    },
+    {
+      "id": "ACT-04",
+      "title": "活动归日使用本地日历日期",
+      "source": "tests/activity.test.ts",
+      "executions": [
+        {
+          "name": "[ACT-04] 活动归日使用本地日历日期",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "本地 00:15 与前日 23:59 的时间点",
+      "steps": "转 ISO 后归日；分别在 UTC、上海、纽约进程运行",
+      "expected": "均按本地日历归日，边界不偏移"
+    },
+    {
+      "id": "AI-01",
+      "title": "SSE 支持拆包、CRLF、多行 data 与无换行尾部",
+      "source": "tests/ai.test.ts",
+      "executions": [
+        {
+          "name": "[AI-01] SSE 支持拆包、CRLF、多行 data 与无换行尾部",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "SSE 文本被拆为 CRLF、多行 data 与无换行尾部",
+      "steps": "逐段 feed 后 finish",
+      "expected": "得到完整“你好”，回调无重复"
+    },
+    {
+      "id": "AI-02",
+      "title": "长文末尾选区进入上下文，不被前 9000 字截断",
+      "source": "tests/ai.test.ts",
+      "executions": [
+        {
+          "name": "[AI-02] 长文末尾选区进入上下文，不被前 9000 字截断",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "两万字符长文末尾有目标句",
+      "steps": "询问末尾目标句并构建上下文",
+      "expected": "包含末尾目标句，明确标注不是全文"
+    },
+    {
+      "id": "AI-03",
+      "title": "AI 地址不允许明文远端或内嵌凭据",
+      "source": "tests/ai.test.ts",
+      "executions": [
+        {
+          "name": "[AI-03] AI 地址不允许明文远端或内嵌凭据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "远程 HTTP、file、内嵌凭据、查询参数和本机 HTTP 地址",
+      "steps": "逐项校验端点",
+      "expected": "拒绝不安全格式，允许规范的本机回环服务"
+    },
+    {
+      "id": "AI-04",
+      "title": "DONE 必须截断同一网络块内的后续事件",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-04] DONE 必须截断同一网络块内的后续事件",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "同一块含 before、DONE、after 三个 SSE 事件",
+      "steps": "一次 feed 再 finish",
+      "expected": "结果严格为 before，结束后内容不追加"
+    },
+    {
+      "id": "AI-05",
+      "title": "浏览器凭据仅存在内存，旧凭据迁移成功后从持久存储清除",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-05] 浏览器凭据仅存在内存，旧凭据迁移成功后从持久存储清除",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "仅使用测试凭据；localStorage 含旧 Key",
+      "steps": "迁移；查询可用状态；导出允许字段；清空 Key",
+      "expected": "持久 Key 被清除；仅内存可用状态；导出与配置不返回 Key"
+    },
+    {
+      "id": "AI-06",
+      "title": "JSON 网关回退、42 条历史上限、请求不跟随重定向",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-06] JSON 网关回退、42 条历史上限、请求不跟随重定向",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "启用测试 AI，fetch 替换为本地模拟函数",
+      "steps": "发送 50 条历史，模拟 JSON 回应",
+      "expected": "请求仅带最后 42 条，禁止重定向，JSON 回退和回调完整"
+    },
+    {
+      "id": "AI-07",
+      "title": "UTF-8 多字节分片与无结尾换行的 SSE 回应完整",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-07] UTF-8 多字节分片与无结尾换行的 SSE 回应完整",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "模拟 SSE 回应“你好😀”",
+      "steps": "将 UTF-8 每个字节分别作为网络块返回",
+      "expected": "文本和回调完整，无乱码、丢字或重复"
+    },
+    {
+      "id": "AI-08",
+      "title": "HTTP 错误不回显服务返回的敏感正文",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-08] HTTP 错误不回显服务返回的敏感正文",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "模拟 HTTP 401，服务正文含测试秘密标记",
+      "steps": "调用 AI 请求",
+      "expected": "错误可识别 401，但不包含服务正文标记"
+    },
+    {
+      "id": "AI-09",
+      "title": "用户取消请求得到 AbortError，不会被误报为超时",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-09] 用户取消请求得到 AbortError，不会被误报为超时",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "模拟挂起 fetch，已准备外部 AbortController",
+      "steps": "请求开始后用户取消",
+      "expected": "抛 AbortError，不误报超时或继续输出"
+    },
+    {
+      "id": "AI-10",
+      "title": "SSE 与 JSON 回应均拒绝超过 2MiB 的返回",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-10] SSE 与 JSON 回应均拒绝超过 2MiB 的返回",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "SSE 和 JSON 各构造超过 2MiB 的回应",
+      "steps": "分别调用 AI 请求",
+      "expected": "两种协议都在读取阶段拒绝超大内容"
+    },
+    {
+      "id": "AI-11",
+      "title": "无效 JSON 不回显服务正文，禁用 AI 不发起请求",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[AI-11] 无效 JSON 不回显服务正文，禁用 AI 不发起请求",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "模拟坏 JSON；再关闭 AI 开关",
+      "steps": "发送请求；关闭后再次请求",
+      "expected": "错误不回显坏 JSON；关闭时零网络调用"
+    },
+    {
+      "id": "ART-01",
+      "title": "空标题取正文，正文搜索解码实体且忽略标签",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [ART-01] 空标题取正文，正文搜索解码实体且忽略标签",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [ART-01] 空标题取正文，正文搜索解码实体且忽略标签",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "空测试库",
+      "steps": "创建含标题、实体和粗体的文章；用正文文字和标签名分别搜索",
+      "expected": "空标题取可见首段；去除副标题空格；正文不区分大小写；标签名不参与搜索"
+    },
+    {
+      "id": "ART-02",
+      "title": "空正文被拒绝且原资料和修订均不变",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [ART-02] 空正文被拒绝且原资料和修订均不变",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [ART-02] 空正文被拒绝且原资料和修订均不变",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有文章及其初始修订",
+      "steps": "创建空正文；将已有文章改为空正文",
+      "expected": "两次均拒绝；原文和修订数量不变"
+    },
+    {
+      "id": "ART-03",
+      "title": "同修订并发保存只接受一次，失败后队列仍可用",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [ART-03] 同修订并发保存只接受一次，失败后队列仍可用",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [ART-03] 同修订并发保存只接受一次，失败后队列仍可用",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "文章 revision=1",
+      "steps": "同时提交两个 expectedRevision=1 的保存；失败后用最新修订重试",
+      "expected": "仅一个保存成功；只生成一份旧修订；队列可继续使用"
+    },
+    {
+      "id": "ART-04",
+      "title": "修订快照保持旧标题正文，读取结果不能改写仓库",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [ART-04] 修订快照保持旧标题正文，读取结果不能改写仓库",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [ART-04] 修订快照保持旧标题正文，读取结果不能改写仓库",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有文章",
+      "steps": "修改 get 返回对象；保存新标题和正文；读取历史",
+      "expected": "读取副本不能污染仓库；历史保留旧标题正文与修订号"
+    },
+    {
+      "id": "BAK-01",
+      "title": "导入预览不写入，追加保留旧内容，较新模式重定位锚点",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [BAK-01] 导入预览不写入，追加保留旧内容，较新模式重定位锚点",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [BAK-01] 导入预览不写入，追加保留旧内容，较新模式重定位锚点",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "文章及有效笔记；构造未来 updated_at 的同 ID 备份",
+      "steps": "先预览；追加；再采用较新版本",
+      "expected": "预览不写入；追加保留本地；较新覆盖文章并重定位笔记"
+    },
+    {
+      "id": "BAK-02",
+      "title": "错误导入不改变任意表，完整备份可以重新校验",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [BAK-02] 错误导入不改变任意表，完整备份可以重新校验",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [BAK-02] 错误导入不改变任意表，完整备份可以重新校验",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "完整有效资料库",
+      "steps": "将备份笔记的 article_id 改为不存在；覆盖导入",
+      "expected": "校验拒绝；所有表与导入前一致；导出仍可重新校验"
+    },
+    {
+      "id": "CLI-01",
+      "title": "完整备份包含草稿/对话但排除凭据、旧备份与其他应用数据",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[CLI-01] 完整备份包含草稿/对话但排除凭据、旧备份与其他应用数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "本机存储混合测试 Key、对话、草稿、保护点和无关应用数据",
+      "steps": "调用完整导出",
+      "expected": "只包含允许的对话和草稿，不导出凭据、嵌套备份或无关数据"
+    },
+    {
+      "id": "CLI-02",
+      "title": "偏好追加保留当前值，较新采用输入，覆盖清理允许字段",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[CLI-02] 偏好追加保留当前值，较新采用输入，覆盖清理允许字段",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "本地与输入备份含相同和不同偏好",
+      "steps": "分别追加、采用输入、覆盖恢复",
+      "expected": "追加不改已有值；较新采用输入；覆盖清除旧允许字段；不触碰 Key"
+    },
+    {
+      "id": "CLI-03",
+      "title": "偏好恢复中途存储失败时还原先前偏好并报告",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[CLI-03] 偏好恢复中途存储失败时还原先前偏好并报告",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "恢复前字号为 18；模拟写入行高时报配额错误",
+      "steps": "覆盖偏好，故意在第二项写入失败",
+      "expected": "报清晰错误，已删除和已写入的偏好均回到恢复前"
+    },
+    {
+      "id": "CLI-04",
+      "title": "不同文章草稿隔离、错身份/损坏 JSON 被忽略",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[CLI-04] 不同文章草稿隔离、错身份/损坏 JSON 被忽略",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "文章 A 的草稿",
+      "steps": "读取 B；将 A 草稿错放到 B；损坏 JSON；清除 A",
+      "expected": "草稿互相隔离；错身份和损坏内容不被载入；清除生效"
+    },
+    {
+      "id": "CLI-05",
+      "title": "浏览器保护点可解析，自动快照不误调用桌面命令",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[CLI-05] 浏览器保护点可解析，自动快照不误调用桌面命令",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "浏览器测试库有一篇文章",
+      "steps": "创建保护点；解析保护点；调用自动快照检查",
+      "expected": "保护点可解析且不嵌套旧保护点；浏览器不误调用桌面命令"
+    },
+    {
+      "id": "CON-01",
+      "title": "两个窗口并发保存冲突后重载，重试不覆盖另一窗口的新数据",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "[CON-01] 两个窗口并发保存冲突后重载，重试不覆盖另一窗口的新数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "两个 repository 共用同一浏览器存储且已加载相同修订",
+      "steps": "A 保存；B 以旧库版本保存；B 重读后用旧文章修订重试；最后用新修订重试",
+      "expected": "拒绝全库冲突与过期文章修订；正确重试后不丢另一窗口的数据"
+    },
+    {
+      "id": "CORE-01",
+      "title": "编辑身份、锚点、收词、历史与恢复契约",
+      "source": "tests/store.test.ts",
+      "executions": [
+        {
+          "name": "memory [CORE-01]：编辑身份、锚点、收词、历史与恢复契约",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [CORE-01]：编辑身份、锚点、收词、历史与恢复契约",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "最小文章/笔记夹具",
+      "steps": "编辑、收录、评分、撤销、修订、导入、软删除、恢复",
+      "expected": "身份和锚点安全，出处及时更新，幂等与恢复闭环"
+    },
+    {
+      "id": "CORE-02",
+      "title": "跨段锚点与同词不同标识合并",
+      "source": "tests/store.test.ts",
+      "executions": [
+        {
+          "name": "memory [CORE-02]：跨段锚点与同词不同标识合并",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [CORE-02]：跨段锚点与同词不同标识合并",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "两段文章与跨段标注",
+      "steps": "前插段落；合并同词不同 ID 的备份",
+      "expected": "跨段锚点随移；语义词条合并并保留既有排程"
+    },
+    {
+      "id": "CORE-03",
+      "title": "旧备份重复合并、覆盖唯一键交换与删除历史",
+      "source": "tests/store.test.ts",
+      "executions": [
+        {
+          "name": "memory [CORE-03]：旧备份重复合并、覆盖唯一键交换与删除历史",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [CORE-03]：旧备份重复合并、覆盖唯一键交换与删除历史",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "旧备份及两个词条",
+      "steps": "重复合并；覆盖时交换词条唯一键；永久删除已评分词",
+      "expected": "无瞬态唯一键失败；旧活动不重复；学习次数保留"
+    },
+    {
+      "id": "CORE-04",
+      "title": "持久化失败不会发布未落盘的内存状态",
+      "source": "tests/store.test.ts",
+      "executions": [
+        {
+          "name": "[CORE-04] 持久化失败不会发布未落盘的内存状态",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "可注入写入失败的适配器",
+      "steps": "保存前将持久化切换为失败",
+      "expected": "拒绝保存，不发布未落盘的内存状态"
+    },
+    {
+      "id": "EXP-01",
+      "title": "CSV 导出独立释义，包括彻底删除原文后的词汇",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有独立词汇释义和出处",
+      "steps": "编辑释义，包含引号换行；永久删除原文；导出 CSV",
+      "expected": "词汇保留；CSV 仍包含最新独立释义及正确转义"
+    },
+    {
+      "id": "EXP-02",
+      "title": "CSV 正确处理公式开头、引号、逗号、换行和中文 BOM",
+      "source": "tests/client.test.ts",
+      "executions": [
+        {
+          "name": "[EXP-02] CSV 正确处理公式开头、引号、逗号、换行和中文 BOM",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "合成词条与释义包含公式前缀、中文、逗号、引号、换行",
+      "steps": "导出 CSV 并检查字符与单元格",
+      "expected": "UTF-8 BOM、CRLF、引号转义正确；公式前缀作为文本导出"
+    },
+    {
+      "id": "FLD-01",
+      "title": "同名文件夹不能通过重命名产生，允许原名和首尾空格",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "目录 A、B",
+      "steps": "A 改名为带空格的 A；B 改为 A",
+      "expected": "原名可保存；重名被拒绝；A/B 名称均保持正确"
+    },
+    {
+      "id": "FLD-02",
+      "title": "批量归类含失效文章必须全部失败，删除目录不删除文章",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [FLD-02] 批量归类含失效文章必须全部失败，删除目录不删除文章",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [FLD-02] 批量归类含失效文章必须全部失败，删除目录不删除文章",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "一篇未分类文章和目录",
+      "steps": "批量归类时混入不存在文章；随后正常归类并删除目录",
+      "expected": "失败批次不改任何文章；正常删除目录只将文章移回未分类"
+    },
+    {
+      "id": "MIG-01",
+      "title": "旧浏览器格式迁移保留原始副本与标注出处",
+      "source": "tests/migration.test.ts",
+      "executions": [
+        {
+          "name": "[MIG-01] 旧浏览器格式迁移保留原始副本与标注出处",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "旧版 camelCase 浏览器数据，含文章标注词汇出处",
+      "steps": "首次载入并导出",
+      "expected": "保留 .legacy 原文；迁移 format=2；出处和备份有效"
+    },
+    {
+      "id": "MIG-02",
+      "title": "旧词汇的原文已经丢失时仍迁移成归档出处",
+      "source": "tests/migration.test.ts",
+      "executions": [
+        {
+          "name": "[MIG-02] 旧词汇的原文已经丢失时仍迁移成归档出处",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "旧词汇出处引用的文章和笔记已不存在",
+      "steps": "首次载入旧格式",
+      "expected": "重建归档出处，保留释义；已掌握词不参加复习"
+    },
+    {
+      "id": "MIG-03",
+      "title": "损坏浏览器数据拒绝打开，不能伪装成空库或覆盖原文",
+      "source": "tests/migration.test.ts",
+      "executions": [
+        {
+          "name": "[MIG-03] 损坏浏览器数据拒绝打开，不能伪装成空库或覆盖原文",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "浏览器持久数据为坏 JSON",
+      "steps": "打开资料库",
+      "expected": "拒绝打开，不显示假空库且不改写原始字节"
+    },
+    {
+      "id": "MIG-04",
+      "title": "持久化修订元数据损坏时拒绝打开",
+      "source": "tests/migration.test.ts",
+      "executions": [
+        {
+          "name": "[MIG-04] 持久化修订元数据损坏时拒绝打开",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "format=2，但 revision 缺失/null/负数/小数/字符串",
+      "steps": "逐项打开资料库",
+      "expected": "在任何写入前明确报修订信息损坏"
+    },
+    {
+      "id": "NOTE-01",
+      "title": "UTF-16 表情选区、非法偏移与陈旧原文校验",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [NOTE-01] UTF-16 表情选区、非法偏移与陈旧原文校验",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [NOTE-01] UTF-16 表情选区、非法偏移与陈旧原文校验",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "正文 A😀 hello",
+      "steps": "选中 UTF-16 1..3；再尝试负数、小数、越界与不匹配原文",
+      "expected": "表情选区成功；无效选区全部拒绝；没有额外标注"
+    },
+    {
+      "id": "NOTE-02",
+      "title": "原文删除使标注未定位，手动重定位保留身份和笔记",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [NOTE-02] 原文删除使标注未定位，手动重定位保留身份和笔记",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [NOTE-02] 原文删除使标注未定位，手动重定位保留身份和笔记",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "已有已收录标注",
+      "steps": "移除被标注原文；手动选择新的正文位置",
+      "expected": "先成为未定位；重定位后身份与笔记保留，锚点有效"
+    },
+    {
+      "id": "NOTE-03",
+      "title": "还原笔记同时恢复软删除文章，词汇和历史保留",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [NOTE-03] 还原笔记同时恢复软删除文章，词汇和历史保留",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [NOTE-03] 还原笔记同时恢复软删除文章，词汇和历史保留",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有文章、笔记和词汇",
+      "steps": "软删除笔记和文章；恢复笔记；尝试永久删除正常文章",
+      "expected": "恢复笔记时恢复文章；出处重新可定位；历史不变；拒绝删除非回收站资料"
+    },
+    {
+      "id": "REG-01",
+      "title": "HTML 事件属性不得进入规范正文",
+      "source": "tests/regressions.test.ts",
+      "executions": [
+        {
+          "name": "[REG-01] HTML 事件属性不得进入规范正文",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "br 事件属性与表情、命名/数字实体",
+      "steps": "净化并提取块文本",
+      "expected": "事件属性移除，UTF-16 可见文本一致"
+    },
+    {
+      "id": "REG-02",
+      "title": "可解析但损坏的卡片不会让复习崩溃",
+      "source": "tests/regressions.test.ts",
+      "executions": [
+        {
+          "name": "[REG-02] 可解析但损坏的卡片不会让复习崩溃",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "可解析但字段缺失的 FSRS 卡片 JSON",
+      "steps": "给卡片评分",
+      "expected": "按新词兜底，不让复习崩溃"
+    },
+    {
+      "id": "REG-03",
+      "title": "稍后到期的学习步不能立即回答",
+      "source": "tests/regressions.test.ts",
+      "executions": [
+        {
+          "name": "[REG-03] 稍后到期的学习步不能立即回答",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "固定当前时刻，卡片在十分钟后或一分钟前到期",
+      "steps": "检查 isDue",
+      "expected": "未来不允许回答，过去可回答"
+    },
+    {
+      "id": "REG-04",
+      "title": "损坏卡片重建使用调用方时钟，校验覆盖所有数值",
+      "source": "tests/regressions.test.ts",
+      "executions": [
+        {
+          "name": "[REG-04] 损坏卡片重建使用调用方时钟，校验覆盖所有数值",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "固定历史时钟及负 reps 的卡片",
+      "steps": "损坏卡片评分与合法新词比较；校验数值",
+      "expected": "兜底采用调用方时钟；所有非法数值被识别"
+    },
+    {
+      "id": "REL-01",
+      "title": "应用、npm/Rust 清单和锁文件版本保持一致",
+      "source": "tests/release.test.ts",
+      "executions": [
+        {
+          "name": "[REL-01] 应用、npm/Rust 清单和锁文件版本保持一致",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "npm、Cargo、Tauri 清单与锁文件",
+      "steps": "逐个读取当前版本",
+      "expected": "全部一致为当前补丁版"
+    },
+    {
+      "id": "REL-02",
+      "title": "离线资源与第三方声明存在且版本正确",
+      "source": "tests/release.test.ts",
+      "executions": [
+        {
+          "name": "[REL-02] 离线资源与第三方声明存在且版本正确",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "随应用分发的词典和第三方声明",
+      "steps": "检查文件、词典条数、声明版本",
+      "expected": "词典超过五万条；许可存在且标题版本正确"
+    },
+    {
+      "id": "REV-01",
+      "title": "并发评分幂等，重复请求参数不匹配拒绝",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [REV-01] 并发评分幂等，重复请求参数不匹配拒绝",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [REV-01] 并发评分幂等，重复请求参数不匹配拒绝",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "一个立即可复习词条",
+      "steps": "同 requestId 并发两次同评分；再用同 ID 换评分",
+      "expected": "只落一条日志；返回结果相同；不匹配请求拒绝；学习次数为 1"
+    },
+    {
+      "id": "REV-02",
+      "title": "撤销恢复卡片、到期数和学习次数，不能二次撤销",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [REV-02] 撤销恢复卡片、到期数和学习次数，不能二次撤销",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [REV-02] 撤销恢复卡片、到期数和学习次数，不能二次撤销",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已评分一张卡",
+      "steps": "撤销一次；再次撤销；读取卡片、到期和活动",
+      "expected": "卡片回到评分前；到期恢复；学习次数回退；二次撤销拒绝"
+    },
+    {
+      "id": "SCH-01",
+      "title": "v1 默认字段迁移、HTML 清洗、词条规范和未知列剥离",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-01] v1 默认字段迁移、HTML 清洗、词条规范和未知列剥离",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "最小 v1 备份，含 br 事件属性与未知字段",
+      "steps": "调用 normalizeBackup",
+      "expected": "迁移为 v2；补齐字段；词条规范化；清除属性和未知字段"
+    },
+    {
+      "id": "SCH-02",
+      "title": "拒绝未知未来版本，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-02] 拒绝未知未来版本，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-03",
+      "title": "拒绝缺少必需表，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-03] 拒绝缺少必需表，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-04",
+      "title": "拒绝表不是数组，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-04] 拒绝表不是数组，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-05",
+      "title": "拒绝重复主键，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-05] 拒绝重复主键，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-06",
+      "title": "拒绝标识含控制字符，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-06] 拒绝标识含控制字符，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-07",
+      "title": "拒绝非法日期，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-07] 拒绝非法日期，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-08",
+      "title": "拒绝错误状态枚举，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-08] 拒绝错误状态枚举，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-09",
+      "title": "拒绝文章引用缺失目录，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-09] 拒绝文章引用缺失目录，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-10",
+      "title": "拒绝笔记引用缺失文章，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-10] 拒绝笔记引用缺失文章，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-11",
+      "title": "拒绝反向标注范围，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-11] 拒绝反向标注范围，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-12",
+      "title": "拒绝小数段落索引，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-12] 拒绝小数段落索引，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-13",
+      "title": "拒绝出处引用缺失词汇，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-13] 拒绝出处引用缺失词汇，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-14",
+      "title": "拒绝规范后词条重复，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-14] 拒绝规范后词条重复，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-15",
+      "title": "拒绝空词条，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-15] 拒绝空词条，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-16",
+      "title": "拒绝凭据混入客户端备份，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-16] 拒绝凭据混入客户端备份，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-17",
+      "title": "拒绝客户端值不是字符串，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-17] 拒绝客户端值不是字符串，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-18",
+      "title": "拒绝评分越界，不改动传入数据",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-18] 拒绝评分越界，不改动传入数据",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "tests/schema.test.ts 中的最小合法备份",
+      "steps": "只篡改用例标题所指的一个字段；调用规范化；比较原输入",
+      "expected": "报备份校验失败，且传入对象未被修改"
+    },
+    {
+      "id": "SCH-19",
+      "title": "空对象、数组、非法 JSON 均被拒绝",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-19] 空对象、数组、非法 JSON 均被拒绝",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "null、数组、标量、空对象、坏 JSON",
+      "steps": "分别调用 normalizeBackup/parseBackup",
+      "expected": "所有非法根结构均被明确拒绝"
+    },
+    {
+      "id": "SCH-20",
+      "title": "客户端允许字段正常往返，规范化保持幂等",
+      "source": "tests/schema.test.ts",
+      "executions": [
+        {
+          "name": "[SCH-20] 客户端允许字段正常往返，规范化保持幂等",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "合法偏好/草稿/对话字段",
+      "steps": "规范化两次；JSON 序列化再解析",
+      "expected": "输出一致，允许字段完整往返"
+    },
+    {
+      "id": "SEC-01",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-01] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-02",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-02] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-03",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-03] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-04",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-04] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-05",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-05] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-06",
+      "title": "危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-06] 危险/畸形 HTML 重建为零属性允许标签且二次净化稳定",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "只在解析器内构造 tests/security.test.ts 的危险 HTML；不执行脚本",
+      "steps": "净化；解析输出节点；再次净化",
+      "expected": "只存在允许标签、HTML 命名空间且零属性；二次输出一致"
+    },
+    {
+      "id": "SEC-07",
+      "title": "普通文本中的标签和实体只作为可见字符保存",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-07] 普通文本中的标签和实体只作为可见字符保存",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "普通文本中包含 img 字样与 &",
+      "steps": "按普通文章保存并取出可见文字",
+      "expected": "文字按原样显示，不能成为可执行标签"
+    },
+    {
+      "id": "SEC-08",
+      "title": "生产 CSP 允许本地词典，禁用远程脚本和任意前端 SQL/文件权限",
+      "source": "tests/security.test.ts",
+      "executions": [
+        {
+          "name": "[SEC-08] 生产 CSP 允许本地词典，禁用远程脚本和任意前端 SQL/文件权限",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "当前 Tauri 配置和 capabilities 文件",
+      "steps": "解析生产 CSP 与权限",
+      "expected": "本地资源可请求；脚本限 self；禁用 object；无前端 SQL/任意路径权限"
+    },
+    {
+      "id": "UI-01",
+      "title": "编辑器父属性变化也不能把 A 草稿写入 B",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-01] 编辑器父属性变化也不能把 A 草稿写入 B",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "编辑器初始为文章 A",
+      "steps": "修改标题后将父属性切到 B 并保存",
+      "expected": "只能写 A，B 保持原文"
+    },
+    {
+      "id": "UI-02",
+      "title": "侧栏导航必须先解决未保存草稿，取消会留在原编辑会话",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-02] 侧栏导航必须先解决未保存草稿，取消会留在原编辑会话",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有未保存草稿",
+      "steps": "发起侧栏导航；继续编辑；再发起导航并保存",
+      "expected": "取消时不离开；保存成功才导航"
+    },
+    {
+      "id": "UI-03",
+      "title": "统一对话框能处理 Escape 并恢复原焦点",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-03] 统一对话框能处理 Escape 并恢复原焦点",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "触发按钮有焦点",
+      "steps": "打开对话框，按 Escape，关闭",
+      "expected": "响应关闭且焦点还给原触发元素"
+    },
+    {
+      "id": "UI-04",
+      "title": "叠加对话框只响应最上层 Escape，Tab 保持在可见操作内",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-04] 叠加对话框只响应最上层 Escape，Tab 保持在可见操作内",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "同时打开父/子对话框",
+      "steps": "从最后按钮 Tab；Shift+Tab；Escape",
+      "expected": "焦点在最上层环绕；只有子对话框关闭"
+    },
+    {
+      "id": "UI-05",
+      "title": "放弃草稿会清除草稿且保留已保存正文",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-05] 放弃草稿会清除草稿且保留已保存正文",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "已有文章",
+      "steps": "改标题产生草稿；取消编辑；选择放弃",
+      "expected": "草稿清除；已保存正文和标题不变"
+    },
+    {
+      "id": "UI-06",
+      "title": "修订冲突保留草稿，另存后保留外部新版本",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-06] 修订冲突保留草稿，另存后保留外部新版本",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "编辑器打开后仓库外部更新了同文",
+      "steps": "保存旧编辑器；看到冲突后保存为新文章",
+      "expected": "旧草稿保留；另存成功；外部版本不被覆盖"
+    },
+    {
+      "id": "UI-07",
+      "title": "保存失败保留输入并允许重试成功",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-07] 保存失败保留输入并允许重试成功",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "编辑中，仓库 update 暂时抛写入失败",
+      "steps": "保存失败后恢复仓库并重试",
+      "expected": "错误就地显示、输入保留、busy 解除；重试成功"
+    },
+    {
+      "id": "UI-08",
+      "title": "连续评分和长按仅写一次，等待学习步可撤销",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-08] 连续评分和长按仅写一次，等待学习步可撤销",
+          "status": "passed"
+        }
+      ],
+      "priority": "P0",
+      "preconditions": "一个有答案的新词，词典与 AI 网络模拟",
+      "steps": "开始批次、揭答案、连续按 3 含 repeat；再撤销",
+      "expected": "只评分一次；进入等待；撤销后再次到期"
+    },
+    {
+      "id": "UI-09",
+      "title": "目录保存错误必须出现在当前弹窗内并保留名称输入",
+      "source": "tests/ui.test.tsx",
+      "executions": [
+        {
+          "name": "[UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输入",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "A/B 两目录，B 的管理弹窗打开",
+      "steps": "B 改为 A 并保存",
+      "expected": "错误出现在当前弹窗内，名称输入保留"
+    },
+    {
+      "id": "VOC-01",
+      "title": "重复收录不重置排程，不重复出处，取消收藏不暂停复习",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [VOC-01] 重复收录不重置排程，不重复出处，取消收藏不暂停复习",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [VOC-01] 重复收录不重置排程，不重复出处，取消收藏不暂停复习",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "已收录、已评分词条",
+      "steps": "再次收录同一笔记两次；取消收藏",
+      "expected": "排程与到期时间不变；出处不重复；复习开关仍开启"
+    },
+    {
+      "id": "VOC-02",
+      "title": "暂停与掌握排除到期数，恢复学习与复习开关须明确",
+      "source": "tests/contracts.test.ts",
+      "executions": [
+        {
+          "name": "memory [VOC-02] 暂停与掌握排除到期数，恢复学习与复习开关须明确",
+          "status": "passed"
+        },
+        {
+          "name": "sqlite [VOC-02] 暂停与掌握排除到期数，恢复学习与复习开关须明确",
+          "status": "passed"
+        }
+      ],
+      "priority": "P1",
+      "preconditions": "一个立即可复习的新词",
+      "steps": "暂停；设已掌握；再显式恢复学习及复习开关",
+      "expected": "暂停/掌握不计入到期且不能评分；明确恢复后新词计数为 1"
+    }
+  ]
+}

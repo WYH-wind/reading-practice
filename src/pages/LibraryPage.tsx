@@ -1,15 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  Plus,
+  Upload,
+  Search,
+  ArrowRight,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  FolderInput,
+} from "lucide-react";
 import type { Article } from "../types";
 import type { Folder } from "../db/repo";
 import { repo } from "../db";
 import { fmtDate } from "../fmt";
+import { blockTexts, ensureArticleHtml } from "../lib/html";
+import { pickTextFile } from "../lib/fileio";
+import { saveDraft } from "../lib/drafts";
 import ArticleEditor from "./ArticleEditor";
+import Dialog from "../components/Dialog";
 import { useConfirm } from "../components/Confirm";
-
-type SortKey = "date" | "title";
-/** 文件夹筛选：全部 / 未分类 / 指定文件夹（v1.6） */
-type FolderFilter = "all" | "none" | string;
-
 const SAMPLES: { title: string; content: string }[] = [
   {
     title: "The Quiet Power of Reading Slowly",
@@ -23,386 +33,575 @@ const SAMPLES: { title: string; content: string }[] = [
   },
 ];
 
+interface LibraryState {
+  query: string;
+  sort: "date" | "title" | "recent";
+  folder: string;
+  status: string;
+}
+function saved(): LibraryState {
+  try {
+    return {
+      query: "",
+      sort: "date",
+      folder: "all",
+      status: "all",
+      ...JSON.parse(localStorage.getItem("reading-practice.library") ?? "{}"),
+    };
+  } catch {
+    return { query: "", sort: "date", folder: "all", status: "all" };
+  }
+}
 export default function LibraryPage({
   onOpen,
   dueCount,
   onGoReview,
 }: {
   onOpen: (id: string) => void;
-  /** 今日到期词数（App 计算，>0 显示横幅，设计方案 11.1「先复习后新读」） */
   dueCount: number;
   onGoReview: () => void;
 }) {
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("date");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [editor, setEditor] = useState<{ open: boolean; article: Article | null }>({
-    open: false,
-    article: null,
-  });
-
-  // ===== 文件夹（v1.6：左侧分类侧栏 + 拖拽归类） =====
-  const [folders, setFolders] = useState<Folder[]>([]);
-  const [selected, setSelected] = useState<FolderFilter>("all");
-  const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [dragOver, setDragOver] = useState<string | null>(null);
-
+  const [prefs, setPrefs] = useState(saved),
+    [articles, setArticles] = useState<Article[]>([]),
+    [folders, setFolders] = useState<Folder[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState("");
+  const [editor, setEditor] = useState<{ article: Article | null } | null>(
+      null,
+    ),
+    [folderEditor, setFolderEditor] = useState<Folder | null | undefined>(
+      undefined,
+    ),
+    [folderName, setFolderName] = useState(""),
+    [busy, setBusy] = useState(false),
+    [checked, setChecked] = useState<string[]>([]),
+    [limit, setLimit] = useState(100);
+  const request = useRef(0),
+    { confirm, dialog } = useConfirm();
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    const run = ++request.current;
     try {
-      const [rows, fs] = await Promise.all([repo.list({ query, sort }), repo.listFolders()]);
-      setArticles(rows);
-      setFolders(fs);
+      const [a, f] = await Promise.all([
+        repo.list({ query: "", sort: "date" }),
+        repo.listFolders(),
+      ]);
+      if (run !== request.current) return;
+      setArticles(a);
+      setFolders(f);
+      setError("");
     } catch (e) {
-      console.error(e);
-      setError("读取失败：" + String(e));
+      if (run === request.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (run === request.current) setLoading(false);
     }
-  }, [query, sort]);
-
+  }, []);
   useEffect(() => {
-    const t = setTimeout(load, query ? 250 : 0);
-    return () => clearTimeout(t);
-  }, [load, query]);
-
-  const { confirm, dialog } = useConfirm();
-
-  async function remove(a: Article) {
-    if (!(await confirm(`删除《${a.title}》？\n该文章的标注与词汇出处也会一并移除。`))) return;
-    try {
-      await repo.remove(a.id);
-      await load();
-    } catch (e) {
-      setError("删除失败：" + String(e));
-    }
-  }
-
-  // ===== 文件夹操作（v1.6） =====
+    void load();
+    window.addEventListener("rp-data", load);
+    return () => {
+      request.current++;
+      window.removeEventListener("rp-data", load);
+    };
+  }, [load]);
+  useEffect(() => {
+    localStorage.setItem("reading-practice.library", JSON.stringify(prefs));
+    setLimit(100);
+    setChecked([]);
+  }, [prefs]);
+  const search = useMemo(
+    () =>
+      new Map(
+        articles.map((a) => [
+          a.id,
+          (
+            a.title +
+            "\n" +
+            a.subtitle +
+            "\n" +
+            blockTexts(a.content).join("\n")
+          ).toLowerCase(),
+        ]),
+      ),
+    [articles],
+  );
   const filtered = useMemo(
     () =>
-      selected === "all"
-        ? articles
-        : articles.filter((a) => (selected === "none" ? a.folderId === null : a.folderId === selected)),
-    [articles, selected]
+      articles
+        .filter(
+          (a) =>
+            (prefs.folder === "all" ||
+              (prefs.folder === "none"
+                ? a.folderId === null
+                : a.folderId === prefs.folder)) &&
+            (prefs.status === "all" || a.status === prefs.status) &&
+            (!prefs.query.trim() ||
+              search.get(a.id)?.includes(prefs.query.trim().toLowerCase())),
+        )
+        .sort((a, b) =>
+          prefs.sort === "title"
+            ? a.title.localeCompare(b.title)
+            : prefs.sort === "recent"
+              ? (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? "")
+              : b.createdAt.localeCompare(a.createdAt),
+        ),
+    [articles, prefs, search],
   );
-  const unassignedCount = articles.filter((a) => a.folderId === null).length;
-  const folderCount = (id: string) => articles.filter((a) => a.folderId === id).length;
-  /** 当前选中的文件夹（新建文章落进去；"all"/"none" 不带） */
-  const activeFolderId = selected !== "all" && selected !== "none" ? selected : null;
-
-  async function createFolder() {
-    const name = newName.trim();
-    if (!name) return;
+  const continued = [...articles]
+    .filter((a) => a.lastOpenedAt && a.status !== "learned")
+    .sort((a, b) =>
+      (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""),
+    )[0];
+  const currentFolder =
+    prefs.folder !== "all" && prefs.folder !== "none" ? prefs.folder : null;
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
     try {
-      const f = await repo.createFolder(name);
-      setNewName("");
-      setCreating(false);
-      setSelected(f.id);
+      await fn();
       await load();
     } catch (e) {
-      setError("创建失败：" + String(e));
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
-
-  async function saveRename(id: string) {
-    const name = renameValue.trim();
-    setRenaming(null);
-    if (!name) return;
-    try {
-      await repo.renameFolder(id, name);
-      await load();
-    } catch (e) {
-      setError("重命名失败：" + String(e));
-    }
-  }
-
-  async function removeFolder(f: Folder) {
-    const n = folderCount(f.id);
+  async function remove(a: Article) {
     if (
-      !(await confirm(
-        `删除文件夹「${f.name}」？\n其中 ${n} 篇文章不会删除，将移入未分类。`,
-        "删除文件夹"
-      ))
+      await confirm(
+        `将《${a.title}》移入回收站？词汇与复习记录会保留。`,
+        "移入回收站",
+      )
     )
-      return;
-    try {
-      await repo.removeFolder(f.id);
-      if (selected === f.id) setSelected("all");
-      await load();
-    } catch (e) {
-      setError("删除失败：" + String(e));
-    }
+      await run(() => repo.remove(a.id));
   }
-
-  /** 拖拽归类（v1.6）：文章行 dragstart → 文件夹/未分类 drop */
-  function onArticleDragStart(e: React.DragEvent, articleId: string) {
-    e.dataTransfer.setData("text/plain", articleId);
-    e.dataTransfer.effectAllowed = "move";
+  async function move(ids: string[], folderId: string | null) {
+    await run(async () => {
+      await repo.setArticlesFolder(ids, folderId);
+      setChecked([]);
+    });
   }
-
-  async function onDropToFolder(e: React.DragEvent, folderId: string | null) {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(null);
-    const id = e.dataTransfer.getData("text/plain");
-    if (!id) return;
-    try {
-      await repo.setArticleFolder(id, folderId);
-      await load();
-    } catch (err) {
-      setError("移动失败：" + String(err));
-    }
+  async function importText() {
+    await run(async () => {
+      const file = await pickTextFile("文章", ["txt", "md"]);
+      if (!file) return;
+      saveDraft({
+        articleId: null,
+        baseRevision: 1,
+        title: file.name.replace(/\.[^.]+$/, ""),
+        subtitle: "",
+        content: ensureArticleHtml(file.contents),
+        updatedAt: new Date().toISOString(),
+      });
+      setEditor({ article: null });
+    });
   }
-
-  async function loadSample() {
-    try {
-      for (const s of SAMPLES) await repo.create({ ...s, subtitle: "" });
-      await load();
-    } catch (e) {
-      setError("示例载入失败：" + String(e));
-    }
+  function folderButton(id: string, label: string, count: number) {
+    return (
+      <button
+        className={"fs-item" + (prefs.folder === id ? " active" : "")}
+        aria-pressed={prefs.folder === id}
+        onClick={() => setPrefs({ ...prefs, folder: id })}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const articleId = e.dataTransfer.getData(
+            "application/x-reading-article",
+          );
+          if (articleId && id !== "all")
+            void move([articleId], id === "none" ? null : id);
+        }}
+      >
+        <span className="fs-name">{label}</span>
+        <span className="fs-count">{count}</span>
+      </button>
+    );
   }
-
   return (
     <div className="main-inner">
       <div className="page-head">
-        <h2 className="page-h2">文章库</h2>
-        <p className="page-sub">共 {articles.length} 篇 · 点击文章进入阅读 · 拖拽文章到左侧文件夹归类</p>
+        <div>
+          <h1 className="page-h2">文章库</h1>
+          <p className="page-sub">
+            {articles.length} 篇文章，留一点时间给深入阅读。
+          </p>
+        </div>
         <span className="spacer" />
-        <span className="input">
-          <span aria-hidden>🔍</span>
-          <input
-            placeholder="搜索标题或正文"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </span>
-        <span className="seg">
-          <button className={sort === "date" ? "active" : ""} onClick={() => setSort("date")}>
-            按日期
-          </button>
-          <button className={sort === "title" ? "active" : ""} onClick={() => setSort("title")}>
-            按标题
-          </button>
-        </span>
-        <button className="btn btn-primary" onClick={() => setEditor({ open: true, article: null })}>
-          ＋ 新建文章
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() => void importText()}
+        >
+          <Upload size={16} />
+          导入文本
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => setEditor({ article: null })}
+        >
+          <Plus size={17} />
+          新建文章
         </button>
       </div>
-
-      {error && <p className="form-error">{error}</p>}
-
+      {error && folderEditor === undefined && (
+        <div className="inline-feedback error" role="alert">
+          {error}
+          <button className="btn" onClick={() => void load()}>
+            重试
+          </button>
+        </div>
+      )}
+      {continued && !prefs.query && prefs.folder === "all" && (
+        <div className="continue-reading">
+          <div>
+            <span className="eyebrow">接着上次的思考</span>
+            <h2>{continued.title}</h2>
+            <p>{continued.wordCount} 词 · 已保留阅读位置</p>
+          </div>
+          <button className="btn" onClick={() => onOpen(continued.id)}>
+            继续阅读 <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
       <div className="lib-layout">
-        <aside className="folder-side" aria-label="文献库目录及分类">
-          <div className="fs-head">文献库</div>
-          <button
-            className={"fs-item" + (selected === "all" ? " active" : "")}
-            onClick={() => setSelected("all")}
-          >
-            <span className="fs-name">全部文章</span>
-            <span className="fs-count">{articles.length}</span>
-          </button>
-          <button
-            className={
-              "fs-item" + (selected === "none" ? " active" : "") + (dragOver === "none" ? " drag-over" : "")
-            }
-            onClick={() => setSelected("none")}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver("none");
-            }}
-            onDragLeave={() => setDragOver((k) => (k === "none" ? null : k))}
-            onDrop={(e) => onDropToFolder(e, null)}
-            title="拖拽文章到此处移出文件夹"
-          >
-            <span className="fs-name">未分类</span>
-            <span className="fs-count">{unassignedCount}</span>
-          </button>
-
-          {folders.map((f) =>
-            renaming === f.id ? (
-              <input
-                key={f.id}
-                className="fs-rename"
-                autoFocus
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void saveRename(f.id);
-                  if (e.key === "Escape") setRenaming(null);
+        <aside className="folder-side" aria-label="文章文件夹">
+          <div className="fs-head">文件夹</div>
+          {folderButton("all", "全部文章", articles.length)}
+          {folderButton(
+            "none",
+            "未分类",
+            articles.filter((a) => !a.folderId).length,
+          )}
+          {folders.map((f) => (
+            <div className="folder-entry" key={f.id}>
+              {folderButton(
+                f.id,
+                f.name,
+                articles.filter((a) => a.folderId === f.id).length,
+              )}
+              <button
+                className="dict-icon"
+                aria-label={"管理文件夹" + f.name}
+                onClick={() => {
+                  setError("");
+                  setFolderEditor(f);
+                  setFolderName(f.name);
                 }}
-                onBlur={() => void saveRename(f.id)}
-              />
-            ) : (
-              <div
-                key={f.id}
-                className={
-                  "fs-item" + (selected === f.id ? " active" : "") + (dragOver === f.id ? " drag-over" : "")
-                }
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelected(f.id)}
-                onKeyDown={(e) => e.key === "Enter" && setSelected(f.id)}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOver(f.id);
-                }}
-                onDragLeave={() => setDragOver((k) => (k === f.id ? null : k))}
-                onDrop={(e) => onDropToFolder(e, f.id)}
               >
-                <span className="fs-name">{f.name}</span>
-                <span className="fs-count">{folderCount(f.id)}</span>
-                <span className="fs-actions">
-                  <button
-                    title="重命名"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRenaming(f.id);
-                      setRenameValue(f.name);
-                    }}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    title="删除文件夹"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void removeFolder(f);
-                    }}
-                  >
-                    🗑
-                  </button>
-                </span>
-              </div>
-            )
-          )}
-
-          {creating ? (
-            <input
-              className="fs-rename"
-              autoFocus
-              placeholder="文件夹名称，回车确认"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void createFolder();
-                if (e.key === "Escape") {
-                  setCreating(false);
-                  setNewName("");
-                }
-              }}
-              onBlur={() => void createFolder()}
-            />
-          ) : (
-            <button className="fs-add" onClick={() => setCreating(true)}>
-              ＋ 新建文件夹
-            </button>
-          )}
+                <MoreHorizontal size={15} />
+              </button>
+            </div>
+          ))}
+          <button
+            className="fs-add"
+            onClick={() => {
+              setError("");
+              setFolderEditor(null);
+              setFolderName("");
+            }}
+          >
+            <Plus size={14} />
+            新建文件夹
+          </button>
         </aside>
-
         <div className="lib-main">
-          {dueCount > 0 && (
-            <div className="due-banner">
-              <span>🌸 今日有 {dueCount} 个词待复习——先复习，后新读</span>
-              <button className="btn btn-primary" onClick={onGoReview}>
-                开始回顾
+          <div className="library-tools">
+            <label className="input">
+              <Search size={16} />
+              <input
+                aria-label="搜索文章"
+                placeholder="搜索标题与正文"
+                value={prefs.query}
+                onChange={(e) => setPrefs({ ...prefs, query: e.target.value })}
+              />
+            </label>
+            <label className="sr-only" htmlFor="article-status">
+              文章状态
+            </label>
+            <select
+              id="article-status"
+              value={prefs.status}
+              onChange={(e) => setPrefs({ ...prefs, status: e.target.value })}
+            >
+              <option value="all">所有状态</option>
+              <option value="new">未开始</option>
+              <option value="learning">阅读中</option>
+              <option value="learned">已完成</option>
+            </select>
+            <label className="sr-only" htmlFor="article-sort">
+              文章排序
+            </label>
+            <select
+              id="article-sort"
+              value={prefs.sort}
+              onChange={(e) =>
+                setPrefs({
+                  ...prefs,
+                  sort: e.target.value as LibraryState["sort"],
+                })
+              }
+            >
+              <option value="date">最近录入</option>
+              <option value="recent">最近阅读</option>
+              <option value="title">标题顺序</option>
+            </select>
+            <span className="list-count">{filtered.length} 篇匹配</span>
+          </div>
+          {!!checked.length && (
+            <div className="batch-bar">
+              <span>已选 {checked.length} 篇</span>
+              <label>
+                移动到{" "}
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value)
+                      void move(
+                        checked,
+                        e.target.value === "none" ? null : e.target.value,
+                      );
+                  }}
+                  disabled={busy}
+                >
+                  <option value="">选择文件夹</option>
+                  <option value="none">未分类</option>
+                  {folders.map((f) => (
+                    <option value={f.id} key={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn btn-ghost" onClick={() => setChecked([])}>
+                取消选择
               </button>
             </div>
           )}
-
-          {loading && articles.length === 0 ? (
-            <p className="page-sub">加载中…</p>
-          ) : filtered.length === 0 ? (
-            articles.length === 0 && !query ? (
-              <div className="empty">
-                <div className="empty-icon">🌸</div>
-                <h3>粘贴你的第一篇英文文章</h3>
-                <p>支持任意纯文本；保存后可排序、搜索、标记已学。</p>
-                <div className="empty-actions">
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => setEditor({ open: true, article: null })}
-                  >
-                    ＋ 新建文章
-                  </button>
-                  <button className="btn" onClick={loadSample}>
-                    载入两篇示例文章
-                  </button>
-                </div>
+          {loading ? (
+            <p role="status">正在读取文章…</p>
+          ) : !articles.length ? (
+            <div className="empty">
+              <BookOpen size={44} />
+              <h2>从一篇值得细读的文章开始</h2>
+              <p>粘贴英文、导入文本，或先用两篇示例熟悉查词和标注。</p>
+              <div className="empty-actions">
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setEditor({ article: null })}
+                >
+                  粘贴文章
+                </button>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      for (const sample of SAMPLES)
+                        await repo.create({ ...sample, subtitle: "" });
+                    })
+                  }
+                >
+                  载入示例
+                </button>
               </div>
-            ) : (
-              <div className="empty">
-                <div className="empty-icon">🔍</div>
-                <h3>{query ? `没有匹配「${query}」的文章` : "此文件夹暂无文章"}</h3>
-                <p>{query ? "换个关键词试试。" : "把文章拖到这里，或新建文章。"}</p>
-              </div>
-            )
+            </div>
+          ) : !filtered.length ? (
+            <div className="empty">
+              <h2>这里还没有匹配的文章</h2>
+              <p>调整筛选条件，或在当前文件夹新建文章。</p>
+              <button
+                className="btn"
+                onClick={() => setPrefs({ ...prefs, query: "", status: "all" })}
+              >
+                清除筛选
+              </button>
+            </div>
           ) : (
             <div className="rows">
-              {filtered.map((a) => (
-                <div
-                  className="row"
+              {filtered.slice(0, limit).map((a) => (
+                <article
+                  className="row article-row"
                   key={a.id}
-                  onClick={() => onOpen(a.id)}
                   draggable
-                  onDragStart={(e) => onArticleDragStart(e, a.id)}
-                  title="拖拽到左侧文件夹归类"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(
+                      "application/x-reading-article",
+                      a.id,
+                    );
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
                 >
-                  <div className="row-info">
-                    <div className="row-title">{a.title}</div>
-                    {a.subtitle && <div className="row-subtitle">{a.subtitle}</div>}
-                    <div className="row-meta">
-                      {fmtDate(a.createdAt)} 录入 · {a.wordCount.toLocaleString()} 词
-                    </div>
-                  </div>
-                  <span
-                    className={
-                      "badge " +
-                      (a.status === "learned" ? "badge-learned" : a.status === "learning" ? "badge-learning" : "badge-new")
+                  <input
+                    type="checkbox"
+                    aria-label={"选择文章" + a.title}
+                    checked={checked.includes(a.id)}
+                    onChange={(e) =>
+                      setChecked((v) =>
+                        e.target.checked
+                          ? [...v, a.id]
+                          : v.filter((id) => id !== a.id),
+                      )
                     }
-                  >
-                    {a.status === "learned" ? "已学" : a.status === "learning" ? "学习中" : "未学"}
+                  />
+                  <button className="row-open" onClick={() => onOpen(a.id)}>
+                    <span className="row-title">{a.title}</span>
+                    {a.subtitle && (
+                      <span className="row-subtitle">{a.subtitle}</span>
+                    )}
+                    <span className="row-meta">
+                      {fmtDate(a.createdAt)} 录入 ·{" "}
+                      {a.wordCount.toLocaleString()} 词
+                    </span>
+                  </button>
+                  <span className={"badge badge-" + a.status}>
+                    {a.status === "learned"
+                      ? "已完成"
+                      : a.status === "learning"
+                        ? "阅读中"
+                        : "未开始"}
                   </span>
-                  <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                  <div className="row-actions">
                     <button
-                      className="btn btn-ghost icon-btn"
-                      title="编辑"
-                      onClick={() => setEditor({ open: true, article: a })}
+                      className="dict-icon"
+                      aria-label={"编辑文章" + a.title}
+                      onClick={() => setEditor({ article: a })}
                     >
-                      ✏️
+                      <Pencil size={16} />
                     </button>
                     <button
-                      className="btn btn-ghost icon-btn danger"
-                      title="删除"
-                      onClick={() => remove(a)}
+                      className="dict-icon danger"
+                      aria-label={"删除文章" + a.title}
+                      onClick={() => void remove(a)}
                     >
-                      🗑
+                      <Trash2 size={16} />
                     </button>
+                    <details className="row-menu">
+                      <summary aria-label={"归类文章" + a.title}>
+                        <FolderInput size={16} />
+                      </summary>
+                      <div className="menu-surface">
+                        <button onClick={() => void move([a.id], null)}>
+                          移入未分类
+                        </button>
+                        {folders.map((f) => (
+                          <button
+                            key={f.id}
+                            onClick={() => void move([a.id], f.id)}
+                          >
+                            移入 {f.name}
+                          </button>
+                        ))}
+                      </div>
+                    </details>
                   </div>
-                </div>
+                </article>
               ))}
             </div>
           )}
+          {filtered.length > limit && (
+            <button
+              className="btn load-more"
+              onClick={() => setLimit((n) => n + 100)}
+            >
+              再显示 100 篇
+            </button>
+          )}
+          {dueCount > 0 && (
+            <p className="library-review-link">
+              <button className="btn btn-ghost" onClick={onGoReview}>
+                {dueCount} 个词现在可以复习 <ArrowRight size={14} />
+              </button>
+            </p>
+          )}
         </div>
       </div>
-
-      {editor.open && (
+      {editor && (
         <ArticleEditor
+          key={editor.article?.id ?? "new"}
           article={editor.article}
-          folderId={editor.article ? undefined : activeFolderId}
-          onClose={() => setEditor({ open: false, article: null })}
+          folderId={currentFolder}
+          onClose={() => setEditor(null)}
           onSaved={async () => {
-            setEditor({ open: false, article: null });
+            setEditor(null);
             await load();
           }}
         />
+      )}
+      {folderEditor !== undefined && (
+        <Dialog
+          title={folderEditor ? "管理文件夹" : "新建文件夹"}
+          busy={busy}
+          onClose={() => setFolderEditor(undefined)}
+        >
+          <label className="field">
+            名称
+            <input
+              autoFocus
+              value={folderName}
+              onChange={(e) => setFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing &&
+                  !busy &&
+                  folderName.trim()
+                )
+                  void run(async () => {
+                    if (folderEditor)
+                      await repo.renameFolder(folderEditor.id, folderName);
+                    else await repo.createFolder(folderName);
+                    setFolderEditor(undefined);
+                  });
+              }}
+            />
+          </label>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="modal-actions">
+            {folderEditor && (
+              <button
+                className="btn danger"
+                disabled={busy}
+                onClick={() =>
+                  void (async () => {
+                    if (
+                      await confirm(
+                        "删除文件夹后，文章会移入未分类，不会删除文章。",
+                        "删除文件夹",
+                      )
+                    )
+                      await run(async () => {
+                        await repo.removeFolder(folderEditor.id);
+                        setPrefs({ ...prefs, folder: "all" });
+                        setFolderEditor(undefined);
+                      });
+                  })()
+                }
+              >
+                删除文件夹
+              </button>
+            )}
+            <button className="btn" onClick={() => setFolderEditor(undefined)}>
+              取消
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={busy || !folderName.trim()}
+              onClick={() =>
+                void run(async () => {
+                  if (folderEditor)
+                    await repo.renameFolder(folderEditor.id, folderName);
+                  else await repo.createFolder(folderName);
+                  setFolderEditor(undefined);
+                })
+              }
+            >
+              保存
+            </button>
+          </div>
+        </Dialog>
       )}
       {dialog}
     </div>

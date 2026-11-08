@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Search,
+  Highlighter,
+  NotebookPen,
+  Copy,
+  MessageCircle,
+} from "lucide-react";
+import { useFloating } from "./useFloating";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * 划选浮动工具条（设计方案 4.2）：
@@ -23,21 +31,8 @@ export default function SelectionToolbar({
   onAskAi?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const pos = useFloating(rect, ref, true);
   const [copied, setCopied] = useState(false);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const margin = 8;
-    let left = rect.left + rect.width / 2 - w / 2;
-    left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - w - margin));
-    let top = rect.top - h - 8;
-    if (top < margin) top = rect.bottom + 8;
-    setPos({ left, top });
-  }, [rect]);
 
   useEffect(() => setCopied(false), [rect, text]);
 
@@ -59,23 +54,31 @@ export default function SelectionToolbar({
   }
 
   return (
-    <div ref={ref} className="popover sel-toolbar" style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}>
+    <div
+      ref={ref}
+      className="popover sel-toolbar"
+      style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}
+    >
       <button onPointerDown={keepSelection} onClick={onDefine}>
-        🔍 释义
+        <Search size={14} />
+        查词
       </button>
       {onAskAi && (
         <button onPointerDown={keepSelection} onClick={onAskAi}>
-          🤖 问 AI
+          <MessageCircle size={14} />问 AI
         </button>
       )}
       <button onPointerDown={keepSelection} onClick={onNote}>
-        ✏️ 划线笔记
+        <NotebookPen size={14} />
+        笔记
       </button>
       <button onPointerDown={keepSelection} onClick={onHighlight}>
-        🖍 高亮
+        <Highlighter size={14} />
+        高亮
       </button>
       <button onPointerDown={keepSelection} onClick={copy}>
-        {copied ? "✓ 已复制" : "📋 复制"}
+        <Copy size={14} />
+        {copied ? "已复制" : "复制"}
       </button>
     </div>
   );

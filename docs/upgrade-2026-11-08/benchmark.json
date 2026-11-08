@@ -1,0 +1,46 @@
+{
+  "measuredAt": "2026-11-08T06:11:02.227Z",
+  "environment": {
+    "node": "v24.16.0",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "scope": "Synthetic repository benchmark in Node, clone adapter; excludes WebView render, disk latency and native IPC. Each row has one article, note, vocabulary and source; 2 short paragraphs per article.",
+  "results": [
+    {
+      "size": 100,
+      "coldLoadMs": 16.77,
+      "listMs": 0.13,
+      "searchMs": 0.15,
+      "reviewCountsMs": 0.06,
+      "vocabWithSourcesMs": 0.83,
+      "saveWithCloneAdapterMs": 1.13
+    },
+    {
+      "size": 1000,
+      "coldLoadMs": 41.55,
+      "listMs": 0.89,
+      "searchMs": 1.19,
+      "reviewCountsMs": 0.12,
+      "vocabWithSourcesMs": 3.44,
+      "saveWithCloneAdapterMs": 7.04
+    },
+    {
+      "size": 10000,
+      "coldLoadMs": 301.32,
+      "listMs": 12.73,
+      "searchMs": 99.49,
+      "reviewCountsMs": 0.75,
+      "vocabWithSourcesMs": 121.92,
+      "saveWithCloneAdapterMs": 69.79
+    }
+  ],
+  "dictionary": {
+    "entries": 57829,
+    "coldReadParseMapMs": 33,
+    "warmAverageMs": 0.000018
+  },
+  "textCoordinates": [
+    "A😀 ©"
+  ]
+}

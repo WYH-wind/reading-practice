@@ -1,19 +1,30 @@
 {
   "name": "reading-practice",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node --import tsx --test tests/*.test.ts tests/*.test.tsx",
+    "test:legacy": "node --import tsx scripts/anchor.test.ts && node --import tsx scripts/html.test.ts && node --import tsx scripts/review.test.ts && node --import tsx scripts/highlight.test.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "check": "npm run typecheck && npm test && npm run test:legacy && npm run build",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --offline",
+    "benchmark": "node --import tsx scripts/benchmark.ts",
+    "notices": "node scripts/notices.mjs",
+    "format:check": "prettier --check src tests scripts/benchmark.ts scripts/notices.mjs scripts/test-report.mjs package.json tsconfig*.json src-tauri/tauri.conf.json src-tauri/capabilities/default.json",
+    "format": "prettier --write src tests scripts/benchmark.ts scripts/notices.mjs scripts/test-report.mjs package.json tsconfig*.json src-tauri/tauri.conf.json src-tauri/capabilities/default.json",
+    "package:dmg": "tauri build --bundles app && sh scripts/package-dmg.sh",
+    "test:report": "node scripts/test-report.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
-    "@tauri-apps/plugin-dialog": "^2.8.3",
-    "@tauri-apps/plugin-sql": "^2.0.1",
     "diff-match-patch": "^1.0.5",
+    "lucide-react": "^1.70.0",
+    "parse5": "^8.1.0",
     "quill": "^2.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -21,11 +32,21 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.1.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.8",
     "@types/diff-match-patch": "^1.0.36",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.9.10",
+    "tsx": "^4.23.15",
     "typescript": "~5.6.3",
     "vite": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

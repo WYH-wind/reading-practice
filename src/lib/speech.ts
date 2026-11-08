@@ -23,8 +23,10 @@ export function ttsConfig(): TtsConfig {
 }
 
 export function setTtsConfig(input: Partial<TtsConfig>): void {
-  if (input.voice !== undefined) localStorage.setItem(K.voice, input.voice.trim());
-  if (input.rate !== undefined) localStorage.setItem(K.rate, String(Math.round(input.rate)));
+  if (input.voice !== undefined)
+    localStorage.setItem(K.voice, input.voice.trim());
+  if (input.rate !== undefined)
+    localStorage.setItem(K.rate, String(Math.round(input.rate)));
 }
 
 export interface VoiceOption {
@@ -37,17 +39,49 @@ export interface VoiceOption {
 
 /** 整蛊/机器人语音（与 Rust 端 NOVELTY_VOICES 保持一致），从可选列表剔除 */
 const NOVELTY_VOICES = new Set([
-  "Albert", "Bad News", "Bahh", "Bells", "Boing", "Bubbles", "Cellos", "Good News", "Jester",
-  "Junior", "Organ", "Superstar", "Trinoids", "Whisper", "Wobble", "Zarvox",
-  "Fred", "Kathy", "Ralph", "Agnes", "Bruce", "Vicki", "Victoria",
+  "Albert",
+  "Bad News",
+  "Bahh",
+  "Bells",
+  "Boing",
+  "Bubbles",
+  "Cellos",
+  "Good News",
+  "Jester",
+  "Junior",
+  "Organ",
+  "Superstar",
+  "Trinoids",
+  "Whisper",
+  "Wobble",
+  "Zarvox",
+  "Fred",
+  "Kathy",
+  "Ralph",
+  "Agnes",
+  "Bruce",
+  "Vicki",
+  "Victoria",
 ]);
 /** Eloquence 多语变体家族前缀（与 Rust 端 NOVELTY_FAMILIES 保持一致） */
-const NOVELTY_FAMILIES = ["Eddy", "Flo", "Grandma", "Grandpa", "Reed", "Sandy", "Shelley", "Rocko"];
+const NOVELTY_FAMILIES = [
+  "Eddy",
+  "Flo",
+  "Grandma",
+  "Grandpa",
+  "Reed",
+  "Sandy",
+  "Shelley",
+  "Rocko",
+];
 
 function isNovelty(name: string): boolean {
   return (
     NOVELTY_VOICES.has(name) ||
-    NOVELTY_FAMILIES.some((f) => name === f || name.startsWith(`${f} (`) || name.startsWith(`${f}（`))
+    NOVELTY_FAMILIES.some(
+      (f) =>
+        name === f || name.startsWith(`${f} (`) || name.startsWith(`${f}（`),
+    )
   );
 }
 
@@ -57,20 +91,41 @@ export async function listVoices(): Promise<VoiceOption[]> {
   if (isTauri) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
-      const raw = (await invoke("list_say_voices")) as { name: string; locale: string; quality?: number }[];
-      return raw.map((v) => ({ id: v.name, label: `${v.name}（${v.locale}）`, lang: v.locale, quality: v.quality ?? 0 }));
+      const raw = (await invoke("list_say_voices")) as {
+        name: string;
+        locale: string;
+        quality?: number;
+      }[];
+      return raw.map((v) => ({
+        id: v.name,
+        label: `${v.name}（${v.locale}）`,
+        lang: v.locale,
+        quality: v.quality ?? 0,
+      }));
     } catch (e) {
       console.warn("list_say_voices 不可用:", e);
       return [];
     }
   }
   if (!("speechSynthesis" in window)) return [];
-  const rank = (lang: string) => (lang.replace("_", "-") === "en-US" ? 0 : lang.replace("_", "-") === "en-GB" ? 1 : 2);
+  const rank = (lang: string) =>
+    lang.replace("_", "-") === "en-US"
+      ? 0
+      : lang.replace("_", "-") === "en-GB"
+        ? 1
+        : 2;
   const voices = window.speechSynthesis
     .getVoices()
     .filter((v) => v.lang.toLowerCase().startsWith("en") && !isNovelty(v.name))
-    .map((v) => ({ id: v.name, label: `${v.name}（${v.lang}）`, lang: v.lang, quality: 0 }));
-  voices.sort((a, b) => rank(a.lang) - rank(b.lang) || a.label.localeCompare(b.label));
+    .map((v) => ({
+      id: v.name,
+      label: `${v.name}（${v.lang}）`,
+      lang: v.lang,
+      quality: 0,
+    }));
+  voices.sort(
+    (a, b) => rank(a.lang) - rank(b.lang) || a.label.localeCompare(b.label),
+  );
   return voices;
 }
 
@@ -91,7 +146,8 @@ function pickWebVoice(preferred: string): SpeechSynthesisVoice | null {
 if (typeof window !== "undefined" && "speechSynthesis" in window) {
   // voices 异步加载：提前触发一次，保证首次查词就能选到英文 voice
   window.speechSynthesis.getVoices();
-  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () =>
+    window.speechSynthesis.getVoices();
 }
 
 export async function speakWord(text: string): Promise<void> {

@@ -1,0 +1,57 @@
+✔ [CLI-01] 完整备份包含草稿/对话但排除凭据、旧备份与其他应用数据 (1.419292ms)
+✔ [CLI-02] 偏好追加保留当前值，较新采用输入，覆盖清理允许字段 (0.359625ms)
+✔ [CLI-03] 偏好恢复中途存储失败时还原先前偏好并报告 (0.248041ms)
+✔ [CLI-04] 不同文章草稿隔离、错身份/损坏 JSON 被忽略 (0.152167ms)
+✔ [CLI-05] 浏览器保护点可解析，自动快照不误调用桌面命令 (1.683958ms)
+✔ [AI-04] DONE 必须截断同一网络块内的后续事件 (0.14025ms)
+✔ [AI-05] 浏览器凭据仅存在内存，旧凭据迁移成功后从持久存储清除 (0.286834ms)
+✔ [AI-06] JSON 网关回退、42 条历史上限、请求不跟随重定向 (4.549875ms)
+✔ [AI-07] UTF-8 多字节分片与无结尾换行的 SSE 回应完整 (2.007583ms)
+✔ [AI-08] HTTP 错误不回显服务返回的敏感正文 (0.24725ms)
+✔ [AI-09] 用户取消请求得到 AbortError，不会被误报为超时 (0.153208ms)
+✔ [EXP-02] CSV 正确处理公式开头、引号、逗号、换行和中文 BOM (0.123542ms)
+✖ [AI-10] SSE 与 JSON 回应均拒绝超过 2MiB 的返回 (8.89875ms)
+✔ [MIG-01] 旧浏览器格式迁移保留原始副本与标注出处 (3.80825ms)
+✔ [MIG-02] 旧词汇的原文已经丢失时仍迁移成归档出处 (0.391125ms)
+✔ [MIG-03] 损坏浏览器数据拒绝打开，不能伪装成空库或覆盖原文 (0.168917ms)
+✖ [MIG-04] 持久化修订元数据损坏时拒绝打开 (0.812667ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 15
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 600.756959
+
+✖ failing tests:
+
+test at tests/client.test.ts:2:58
+✖ [AI-10] SSE 与 JSON 回应均拒绝超过 2MiB 的返回 (8.89875ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async <anonymous> (<workspace>/tests/client.test.ts:303:9)
+      at async withFetch (<workspace>/tests/client.test.ts:125:5)
+      at async TestContext.<anonymous> (<workspace>/tests/client.test.ts:289:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /过长/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/migration.test.ts:1:2746
+✖ [MIG-04] 持久化修订元数据损坏时拒绝打开 (0.812667ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (<workspace>/tests/migration.test.ts:128:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /修订/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

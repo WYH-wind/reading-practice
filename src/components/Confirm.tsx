@@ -1,54 +1,70 @@
-import { useCallback, useState } from "react";
-
-interface ConfirmState {
-  message: string;
+import { useCallback, useEffect, useRef, useState } from "react";
+import Dialog from "./Dialog";
+type Choice = {
   label: string;
-  resolve: (v: boolean) => void;
-}
-
-/**
- * 应用内确认弹窗（替代 window.confirm）：
- * Tauri 的 WKWebView 壳（wry）未实现 confirm 代理，原生 confirm 恒返回 false，
- * 会导致删除操作静默取消——所有确认交互必须走本组件。
- */
-export function useConfirm() {
-  const [state, setState] = useState<ConfirmState | null>(null);
-
-  const confirm = useCallback(
-    (message: string, label = "删除") =>
-      new Promise<boolean>((resolve) => {
-        setState({ message, label, resolve });
-      }),
-    []
+  value: string;
+  danger?: boolean;
+  primary?: boolean;
+};
+export function usePrompt() {
+  const [state, setState] = useState<{
+    message: string;
+    choices: Choice[];
+    title: string;
+  } | null>(null);
+  const pending = useRef<((v: string) => void) | null>(null);
+  const resolve = useCallback((value: string) => {
+    pending.current?.(value);
+    pending.current = null;
+    setState(null);
+  }, []);
+  useEffect(
+    () => () => {
+      pending.current?.("cancel");
+    },
+    [],
   );
-
-  const dialog = state ? (
-    <div className="modal-overlay confirm-overlay">
-      <div className="modal confirm-modal" role="alertdialog" aria-label="确认操作">
+  const prompt = useCallback(
+    (message: string, choices: Choice[], title = "确认操作") =>
+      new Promise<string>((resolve) => {
+        pending.current?.("cancel");
+        pending.current = resolve;
+        setState({ message, choices, title });
+      }),
+    [],
+  );
+  return {
+    prompt,
+    dialog: state ? (
+      <Dialog title={state.title} onClose={() => resolve("cancel")}>
         <p className="confirm-message">{state.message}</p>
         <div className="modal-actions">
-          <button
-            className="btn"
-            onClick={() => {
-              state.resolve(false);
-              setState(null);
-            }}
-          >
-            取消
-          </button>
-          <button
-            className="btn btn-danger"
-            onClick={() => {
-              state.resolve(true);
-              setState(null);
-            }}
-          >
-            {state.label}
-          </button>
+          {state.choices.map((c) => (
+            <button
+              key={c.value}
+              className={
+                "btn" +
+                (c.danger ? " btn-danger" : c.primary ? " btn-primary" : "")
+              }
+              onClick={() => resolve(c.value)}
+            >
+              {c.label}
+            </button>
+          ))}
         </div>
-      </div>
-    </div>
-  ) : null;
-
+      </Dialog>
+    ) : null,
+  };
+}
+export function useConfirm() {
+  const { prompt, dialog } = usePrompt();
+  const confirm = useCallback(
+    async (message: string, label = "删除") =>
+      (await prompt(message, [
+        { label: "取消", value: "cancel" },
+        { label, value: "yes", danger: !label.includes("保存") },
+      ])) === "yes",
+    [prompt],
+  );
   return { confirm, dialog };
 }

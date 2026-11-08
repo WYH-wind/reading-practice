@@ -1,0 +1,47 @@
+✔ [ACT-01] 收藏文章不算学习，阅读/标注/完成/复习分别算学习 (0.343625ms)
+✔ [ACT-02] 今天尚未学习从昨天累计，断档停止，累计天数排除收藏日 (0.512042ms)
+✔ [ACT-03] 闰年跨月和跨年连续天数不遗漏 (0.086084ms)
+✔ [ACT-04] 活动归日使用本地日历日期 (0.148709ms)
+✔ [CLI-01] 完整备份包含草稿/对话但排除凭据、旧备份与其他应用数据 (1.453292ms)
+✔ [CLI-02] 偏好追加保留当前值，较新采用输入，覆盖清理允许字段 (0.291083ms)
+✔ [CLI-03] 偏好恢复中途存储失败时还原先前偏好并报告 (0.203083ms)
+✔ [CLI-04] 不同文章草稿隔离、错身份/损坏 JSON 被忽略 (0.142708ms)
+✔ [CLI-05] 浏览器保护点可解析，自动快照不误调用桌面命令 (1.721ms)
+✖ [AI-04] DONE 必须截断同一网络块内的后续事件 (1.097916ms)
+✔ [AI-05] 浏览器凭据仅存在内存，旧凭据迁移成功后从持久存储清除 (0.282667ms)
+✔ [AI-06] JSON 网关回退、42 条历史上限、请求不跟随重定向 (8.731708ms)
+✔ [AI-07] UTF-8 多字节分片与无结尾换行的 SSE 回应完整 (2.200708ms)
+✔ [AI-08] HTTP 错误不回显服务返回的敏感正文 (0.256833ms)
+✔ [AI-09] 用户取消请求得到 AbortError，不会被误报为超时 (0.179083ms)
+✔ [EXP-02] CSV 正确处理公式开头、引号、逗号、换行和中文 BOM (0.15275ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 579.474833
+
+✖ failing tests:
+
+test at tests/client.test.ts:1:4488
+✖ [AI-04] DONE 必须截断同一网络块内的后续事件 (1.097916ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'beforeafter'
+  - 'before'
+           ^
+  
+      at TestContext.<anonymous> (<workspace>/tests/client.test.ts:136:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1306:25)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'beforeafter',
+    expected: 'before',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

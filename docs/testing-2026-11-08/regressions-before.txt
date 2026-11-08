@@ -1,0 +1,76 @@
+✖ memory [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (2.904833ms)
+✖ memory [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (4.087708ms)
+✖ sqlite [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (1.468584ms)
+✖ sqlite [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (1.525625ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 93.803083
+
+✖ failing tests:
+
+test at tests/contracts.test.ts:3:2701
+✖ memory [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (2.904833ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (<workspace>/tests/contracts.test.ts:101:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /同名/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/contracts.test.ts:3:6906
+✖ memory [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (4.087708ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(csv.includes('更新释义，含 ""引号""\n第二行'))
+  
+      at TestContext.<anonymous> (<workspace>/tests/contracts.test.ts:222:12)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/contracts.test.ts:3:2701
+✖ sqlite [FLD-01] 同名文件夹不能通过重命名产生，允许原名和首尾空格 (1.468584ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (<workspace>/tests/contracts.test.ts:101:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /同名/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/contracts.test.ts:3:6906
+✖ sqlite [EXP-01] CSV 导出独立释义，包括彻底删除原文后的词汇 (1.525625ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(csv.includes('更新释义，含 ""引号""\n第二行'))
+  
+      at TestContext.<anonymous> (<workspace>/tests/contracts.test.ts:222:12)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

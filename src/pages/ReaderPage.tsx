@@ -1,23 +1,48 @@
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  History,
+  Pencil,
+  Trash2,
+  BookMarked,
+  PanelRightClose,
+  PanelRightOpen,
+  X,
+} from "lucide-react";
+import Dialog from "../components/Dialog";
+import type { ArticleRevision } from "../db/repo";
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Article, Note, NoteStyle } from "../types";
 import { repo } from "../db";
 import { fmtDate, fmtDateTime } from "../fmt";
-import { computeQuoteContext, extractSentence, relocateArticleNotes } from "../lib/anchor";
-import { blockTexts, countWordsHtml, ensureArticleHtml, parseBlocks, type ArticleBlock } from "../lib/html";
+import { extractSentence, rangesForNote } from "../lib/anchor";
+import { parseBlocks, type ArticleBlock } from "../lib/html";
 import { saveTextFile } from "../lib/fileio";
 import SelectionToolbar from "../components/SelectionToolbar";
 import NoteComposer from "../components/NoteComposer";
 import NoteCard from "../components/NoteCard";
 import DictPopup, { type DictPopupState } from "../components/DictPopup";
-import RichEditor from "../components/RichEditor";
+import ArticleEditor from "./ArticleEditor";
 import AiCopilot from "../components/AiCopilot";
 import { ensureDict, dictReady, lookupDict } from "../lib/dict";
-import { buildVocabRegex, findVocabRanges, findRareRanges, makeRareChecker, paraLabels } from "../lib/highlight";
+import {
+  buildVocabRegex,
+  findVocabRanges,
+  findRareRanges,
+  makeRareChecker,
+  paraLabels,
+} from "../lib/highlight";
 import { aiConfigured } from "../lib/ai";
 import { useConfirm } from "../components/Confirm";
 
 type ReaderMode = "study" | "view";
 /** 右侧栏：笔记 / AI 双 tab，off = 收起整个右栏（正文铺满） */
+import { useModalFocus } from "../components/useModalFocus";
 type SideTab = "notes" | "ai" | "off";
 
 const SIDE_KEY = "reading-practice.readerSide";
@@ -26,6 +51,7 @@ const SIDE_KEY = "reading-practice.readerSide";
 interface SelectionSnapshot {
   rect: DOMRect;
   paraIndex: number;
+  endParaIndex?: number;
   start: number;
   end: number;
   text: string;
@@ -36,6 +62,7 @@ type ComposerState =
       mode: "create";
       rect: DOMRect;
       paraIndex: number;
+      endParaIndex?: number;
       startOffset: number;
       endOffset: number;
       selectedText: string;
@@ -52,7 +79,8 @@ interface CardState {
 }
 
 function nodeParagraph(node: Node): HTMLElement | null {
-  const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
+  const el =
+    node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
   return el?.closest?.(".para") ?? null;
 }
 
@@ -69,8 +97,14 @@ function offsetInElement(el: HTMLElement, node: Node, offset: number): number {
   return r.toString().length;
 }
 
-function markEl(bodyEl: HTMLElement | null, noteId: string): HTMLElement | null {
-  return bodyEl?.querySelector<HTMLElement>(`[data-note="${CSS.escape(noteId)}"]`) ?? null;
+function markEl(
+  bodyEl: HTMLElement | null,
+  noteId: string,
+): HTMLElement | null {
+  return (
+    bodyEl?.querySelector<HTMLElement>(`[data-note="${CSS.escape(noteId)}"]`) ??
+    null
+  );
 }
 
 const WORD_CHARS = /[A-Za-z'’-]/;
@@ -87,7 +121,10 @@ interface WordHit {
 function wordAtPoint(x: number, y: number): WordHit | null {
   const doc = document as Document & {
     caretRangeFromPoint?: (x: number, y: number) => Range | null;
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+    ) => { offsetNode: Node; offset: number } | null;
   };
   let node: Node | null = null;
   let offset = 0;
@@ -117,7 +154,12 @@ function wordAtPoint(x: number, y: number): WordHit | null {
   range.setStart(node, s);
   range.setEnd(node, e);
   const rects = range.getClientRects();
-  return { node: node as Text, start: s, end: e, rect: (rects[0] ?? range.getBoundingClientRect()) as DOMRect };
+  return {
+    node: node as Text,
+    start: s,
+    end: e,
+    rect: (rects[0] ?? range.getBoundingClientRect()) as DOMRect,
+  };
 }
 
 /**
@@ -135,12 +177,15 @@ function wrapRangesInBlock(
 ): void {
   if (ranges.length === 0) return;
   const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
-  const nodes: { node: Text; start: number; end: number; skipped: boolean }[] = [];
+  const nodes: { node: Text; start: number; end: number; skipped: boolean }[] =
+    [];
   let acc = 0;
   let n: Node | null;
   while ((n = walker.nextNode())) {
     const t = n as Text;
-    const skipped = skipSelector ? !!t.parentElement?.closest(skipSelector) : false;
+    const skipped = skipSelector
+      ? !!t.parentElement?.closest(skipSelector)
+      : false;
     nodes.push({ node: t, start: acc, end: acc + t.data.length, skipped });
     acc += t.data.length;
   }
@@ -159,7 +204,8 @@ function wrapRangesInBlock(
       const target = s - ns > 0 ? rest.splitText(s - ns) : rest;
       const span = document.createElement("span");
       span.className = cls;
-      if (dataset) for (const [k, v] of Object.entries(dataset)) span.dataset[k] = v;
+      if (dataset)
+        for (const [k, v] of Object.entries(dataset)) span.dataset[k] = v;
       target.parentNode?.insertBefore(span, target);
       span.appendChild(target);
     }
@@ -188,17 +234,36 @@ export default function ReaderPage({
   const [card, setCard] = useState<CardState | null>(null);
   const [dict, setDict] = useState<DictPopupState | null>(null);
   const [saving, setSaving] = useState(false);
+  const writeLock = useRef(false);
+  const [revisions, setRevisions] = useState<ArticleRevision[] | null>(null);
+  const [lastDeleted, setLastDeleted] = useState<string | null>(null);
+  const renderCache = useRef(new WeakMap<HTMLElement, string>());
+  const [navEdges, setNavEdges] = useState({ prev: false, next: false });
+  const [readingStyle, setReadingStyle] = useState(() => ({
+    font: localStorage.getItem("reading-practice.font") ?? "18",
+    line: localStorage.getItem("reading-practice.line") ?? "1.8",
+  }));
   const modeKey = `reading-practice.mode.${id}`;
   const [mode, setMode] = useState<ReaderMode>(() =>
-    localStorage.getItem(modeKey) === "view" ? "view" : "study"
+    localStorage.getItem(modeKey) === "view" ? "view" : "study",
   );
   // 右侧栏（笔记 / AI 双 tab + 可整体收起）：记忆用户选择；首次按模式给默认 tab
   const [side, setSide] = useState<SideTab>(() => {
+    if (window.innerWidth <= 1160) return "off";
     const saved = localStorage.getItem(SIDE_KEY);
+    if (saved === "ai" && !aiConfigured()) return "notes";
     if (saved === "notes" || saved === "ai" || saved === "off") return saved;
-    return localStorage.getItem(modeKey) === "view" ? "notes" : "ai";
+    return "notes";
   });
-  const lastSideRef = useRef<"notes" | "ai">("ai");
+  const lastSideRef = useRef<"notes" | "ai">("notes");
+  const sideRef = useRef<HTMLElement>(null);
+  const [drawer, setDrawer] = useState(() => window.innerWidth <= 1160);
+  useEffect(() => {
+    const resize = () => setDrawer(window.innerWidth <= 1160);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  useModalFocus(sideRef, () => setSide("off"), drawer && side !== "off");
   useEffect(() => {
     localStorage.setItem(SIDE_KEY, side);
     if (side !== "off") lastSideRef.current = side;
@@ -218,28 +283,35 @@ export default function ReaderPage({
   const [linked, setLinked] = useState<string | null>(null); // 查看模式双向联动高亮
   const linkedRef = useRef<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editSubtitle, setEditSubtitle] = useState("");
-  const [editContent, setEditContent] = useState("");
-  const [editOrig, setEditOrig] = useState({ title: "", subtitle: "", bodyText: "" });
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
   const focusDone = useRef(false);
   const articleIdsRef = useRef<string[]>([]);
-  const [reanchor, setReanchor] = useState<{ noteId: string; term: string } | null>(null);
+  const [reanchor, setReanchor] = useState<{
+    noteId: string;
+    term: string;
+  } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
 
   // ===== v1.5 阅读体验包（设计方案 11.8）：熟悉词淡高亮 + 低频词提示 =====
   const [vocabTerms, setVocabTerms] = useState<string[]>([]);
-  const [familiarOn, setFamiliarOn] = useState(() => localStorage.getItem("reading-practice.familiar") !== "0");
-  const [rareOn, setRareOn] = useState(() => localStorage.getItem("reading-practice.rare") === "1");
+  const [familiarOn, setFamiliarOn] = useState(
+    () => localStorage.getItem("reading-practice.familiar") === "1",
+  );
+  const [rareOn, setRareOn] = useState(
+    () => localStorage.getItem("reading-practice.rare") === "1",
+  );
   const [dictTick, setDictTick] = useState(0); // 词典异步就绪后重放低频 pass
 
   const loadVocabTerms = useCallback(async () => {
     try {
-      const items = await repo.listVocab();
-      setVocabTerms(items.filter((v) => v.favorite && v.status !== "ignored").map((v) => v.term));
+      const items = await repo.listVocab({ sources: false });
+      setVocabTerms(
+        items
+          .filter((v) => v.favorite && v.status !== "ignored")
+          .map((v) => v.term),
+      );
     } catch (e) {
       console.error(e);
     }
@@ -249,15 +321,22 @@ export default function ReaderPage({
     void loadVocabTerms();
     void ensureDict().then((ok) => ok && setDictTick((t) => t + 1));
     const onCfg = () => {
-      setFamiliarOn(localStorage.getItem("reading-practice.familiar") !== "0");
+      setFamiliarOn(localStorage.getItem("reading-practice.familiar") === "1");
       setRareOn(localStorage.getItem("reading-practice.rare") === "1");
+      setReadingStyle({
+        font: localStorage.getItem("reading-practice.font") ?? "18",
+        line: localStorage.getItem("reading-practice.line") ?? "1.8",
+      });
     };
     window.addEventListener("rp-settings", onCfg);
     return () => window.removeEventListener("rp-settings", onCfg);
   }, [loadVocabTerms]);
 
   // 正文块（v1.3 HTML 块存储）：块文本即锚点坐标系
-  const blocks = useMemo<ArticleBlock[]>(() => (article ? parseBlocks(article.content) : []), [article]);
+  const blocks = useMemo<ArticleBlock[]>(
+    () => (article ? parseBlocks(article.content) : []),
+    [article],
+  );
   const paras = useMemo(() => blocks.map((b) => b.text), [blocks]);
   // 段落锚点序号跟随文章自带标号（A/B/C… 或 1/2/3…，v1.5.1）
   const labels = useMemo(() => paraLabels(paras), [paras]);
@@ -276,6 +355,8 @@ export default function ReaderPage({
     setComposer(null);
     setDict(null);
     setError("");
+    setEditing(false);
+    setReanchor(null);
     focusDone.current = false;
     (async () => {
       try {
@@ -285,11 +366,14 @@ export default function ReaderPage({
           setMissing(true);
           return;
         }
-        setArticle(a);
-        setNotes(await repo.listByArticle(a.id));
+        const loadedNotes = await repo.listByArticle(a.id);
+        if (!alive) return;
+        setArticle({ ...a, lastOpenedAt: new Date().toISOString() });
+        setNotes(loadedNotes);
+        void repo.markOpened(a.id).catch((e) => setError(String(e)));
       } catch (e) {
         console.error(e);
-        if (alive) setMissing(true);
+        if (alive) setError("读取文章失败，请返回重试：" + String(e));
       }
     })();
     return () => {
@@ -303,12 +387,73 @@ export default function ReaderPage({
     void loadVocabTerms(); // 新笔记可能收录新词，同步刷新熟悉词表
   }, [article, loadVocabTerms]);
 
+  useEffect(() => {
+    if (!article || focusNoteId) return;
+    const frame = requestAnimationFrame(() =>
+      bodyRef.current
+        ?.querySelector<HTMLElement>(
+          `[data-para="${article.readingPosition ?? 0}"]`,
+        )
+        ?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [article?.id]);
+
   // J/K 篇章导航：按日期序维护当前文章的相邻关系
   useEffect(() => {
     repo
       .list({ query: "", sort: "date" })
       .then((rows) => {
-        articleIdsRef.current = rows.map((r) => r.id);
+        let context: {
+          folder?: string;
+          query?: string;
+          status?: string;
+          sort?: string;
+        } = {};
+        try {
+          context = JSON.parse(
+            localStorage.getItem("reading-practice.library") ?? "{}",
+          );
+        } catch {}
+        let visible = rows.filter(
+          (a) =>
+            (!context.folder ||
+              context.folder === "all" ||
+              (context.folder === "none"
+                ? !a.folderId
+                : a.folderId === context.folder)) &&
+            (!context.status ||
+              context.status === "all" ||
+              a.status === context.status),
+        );
+        if (context.query) {
+          const q = context.query.toLowerCase();
+          visible = visible.filter((a) =>
+            (
+              a.title +
+              " " +
+              parseBlocks(a.content)
+                .map((b) => b.text)
+                .join(" ")
+            )
+              .toLowerCase()
+              .includes(q),
+          );
+        }
+        if (context.sort === "title")
+          visible.sort((a, b) => a.title.localeCompare(b.title));
+        if (context.sort === "recent")
+          visible.sort((a, b) =>
+            (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""),
+          );
+        articleIdsRef.current = (
+          visible.some((a) => a.id === id) ? visible : rows
+        ).map((r) => r.id);
+        const i = articleIdsRef.current.indexOf(id);
+        setNavEdges({
+          prev: i > 0,
+          next: i >= 0 && i < articleIdsRef.current.length - 1,
+        });
       })
       .catch(console.error);
   }, [id]);
@@ -318,7 +463,9 @@ export default function ReaderPage({
     action();
     if (!localStorage.getItem("reading-practice.kbdhint")) {
       localStorage.setItem("reading-practice.kbdhint", "1");
-      setHint(`刚才是快捷键 ${label}。全部：S 高亮 · N 笔记 · E 模式 · J/K 切换文章 · Esc 收起（设置页可查）`);
+      setHint(
+        `刚才是快捷键 ${label}。全部：S 高亮 · N 笔记 · E 模式 · J/K 切换文章 · Esc 收起（设置页可查）`,
+      );
       window.setTimeout(() => setHint(null), 5000);
     }
   }
@@ -338,16 +485,22 @@ export default function ReaderPage({
   // 阅读页快捷键（设计方案 4.8）：单键、无修饰键；输入框聚焦时忽略
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.repeat || document.querySelector('[aria-modal="true"]')) return;
       if (e.key === "Escape") {
         setSel(null);
         setCard(null);
-        setComposer(null);
         setDict(null);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.isContentEditable)
+      )
+        return;
       const k = e.key.toLowerCase();
       if (k === "s" && sel) {
         e.preventDefault();
@@ -357,7 +510,9 @@ export default function ReaderPage({
         runShortcut("N（划线笔记）", openNoteComposer);
       } else if (k === "e") {
         e.preventDefault();
-        runShortcut("E（切换学习/查看）", () => setMode((m) => (m === "study" ? "view" : "study")));
+        runShortcut("E（切换学习/查看）", () =>
+          setMode((m) => (m === "study" ? "view" : "study")),
+        );
       } else if (k === "j" || k === "k") {
         e.preventDefault();
         navArticle(k === "j" ? 1 : -1);
@@ -390,19 +545,41 @@ export default function ReaderPage({
         setSel(null);
         return;
       }
-      let start = offsetInElement(startEl, range.startContainer, range.startOffset);
-      // 跨段选择暂锚定在起始段内（数据模型为段内偏移）
+      let start = offsetInElement(
+        startEl,
+        range.startContainer,
+        range.startOffset,
+      );
       const endEl = nodeParagraph(range.endContainer);
-      let end = endEl === startEl ? offsetInElement(startEl, range.endContainer, range.endOffset) : paraText.length;
-      if (start < 0 || end < 0) {
+      if (!endEl || !bodyRef.current?.contains(endEl)) {
         setSel(null);
         return;
       }
-      // 去掉选区首尾空白，避免标注带着悬空空格
-      const raw = paraText.slice(start, end);
-      start += raw.length - raw.trimStart().length;
-      end -= raw.length - raw.trimEnd().length;
-      if (end <= start) {
+      const endParaIndex = Number(endEl.dataset.para);
+      let end = offsetInElement(endEl, range.endContainer, range.endOffset);
+      if (start < 0 || end < 0 || endParaIndex < paraIndex) {
+        setSel(null);
+        return;
+      }
+      const first = paraText.slice(
+        start,
+        endParaIndex === paraIndex ? end : undefined,
+      );
+      start += first.length - first.trimStart().length;
+      const last = (paras[endParaIndex] ?? "").slice(
+        endParaIndex === paraIndex ? start : 0,
+        end,
+      );
+      end -= last.length - last.trimEnd().length;
+      const selected =
+        endParaIndex === paraIndex
+          ? paraText.slice(start, end)
+          : [
+              paraText.slice(start),
+              ...paras.slice(paraIndex + 1, endParaIndex),
+              (paras[endParaIndex] ?? "").slice(0, end),
+            ].join("\n\n");
+      if (!selected.trim()) {
         setSel(null);
         return;
       }
@@ -410,9 +587,10 @@ export default function ReaderPage({
       setSel({
         rect: rects.length > 0 ? rects[0] : range.getBoundingClientRect(),
         paraIndex,
+        endParaIndex,
         start,
         end,
-        text: paraText.slice(start, end),
+        text: selected,
       });
     }
     document.addEventListener("selectionchange", onSelChange);
@@ -474,9 +652,7 @@ export default function ReaderPage({
     if (linkedRef.current === noteId) return;
     linkedRef.current = noteId;
     setLinked(noteId);
-    if (fromPanel) {
-      markEl(bodyRef.current, noteId)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    } else {
+    if (!fromPanel) {
       document
         .querySelector(`[data-panel-note="${CSS.escape(noteId)}"]`)
         ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -502,7 +678,9 @@ export default function ReaderPage({
 
   /** 段落锚点跳转（左侧栏）：整段颜色闪烁提示落点 */
   function scrollToPara(i: number) {
-    const el = bodyRef.current?.querySelector<HTMLElement>(`[data-para="${i}"]`);
+    const el = bodyRef.current?.querySelector<HTMLElement>(
+      `[data-para="${i}"]`,
+    );
     if (!el) return;
     el.scrollIntoView({ behavior: "smooth", block: "start" });
     el.classList.remove("para-flash");
@@ -513,7 +691,8 @@ export default function ReaderPage({
 
   // 词汇库「正文定位」跳转：笔记加载完成后定位闪烁一次
   useEffect(() => {
-    if (!focusNoteId || focusDone.current || !article || notes.length === 0) return;
+    if (!focusNoteId || focusDone.current || !article || notes.length === 0)
+      return;
     focusDone.current = true;
     const t = window.setTimeout(() => locateNote(focusNoteId), 250);
     return () => window.clearTimeout(t);
@@ -528,45 +707,86 @@ export default function ReaderPage({
     const body = bodyRef.current;
     if (!body || editing) return;
     // 幂等重置：React 复用 DOM 时上次生成的 span 会残留，先恢复干净块
+    const changed = new Set<HTMLElement>();
+    const config =
+      mode +
+      String(familiarOn) +
+      String(rareOn) +
+      dictTick +
+      vocabTerms.join("|");
     body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
-      const b = blocks[Number(el.dataset.para)];
-      if (b) el.innerHTML = b.innerHtml;
+      const i = Number(el.dataset.para),
+        b = blocks[i];
+      if (!b) return;
+      const relevant = notes
+        .filter(
+          (n) =>
+            n.anchorStatus === "anchored" &&
+            n.paragraphIndex <= i &&
+            (n.endParagraphIndex ?? n.paragraphIndex) >= i,
+        )
+        .map((n) => [
+          n.id,
+          n.style,
+          n.paragraphIndex,
+          n.endParagraphIndex,
+          n.startOffset,
+          n.endOffset,
+        ]);
+      const signature = b.innerHtml + config + JSON.stringify(relevant);
+      if (renderCache.current.get(el) === signature) return;
+      el.innerHTML = b.innerHtml;
+      renderCache.current.set(el, signature);
+      changed.add(el);
     });
     // 第一层：笔记标注
     for (const note of notes) {
       if (note.anchorStatus !== "anchored") continue;
-      const blockEl = body.querySelector<HTMLElement>(`[data-para="${note.paragraphIndex}"]`);
-      if (!blockEl) continue;
-      try {
+      for (const range of rangesForNote(note, paras)) {
+        const blockEl = body.querySelector<HTMLElement>(
+          `[data-para="${range.paragraphIndex}"]`,
+        );
+        if (!blockEl || !changed.has(blockEl)) continue;
         wrapRangesInBlock(
           blockEl,
-          [{ start: note.startOffset, end: note.endOffset }],
+          [range],
           note.style === "highlight" ? "mark mark-hl" : "mark mark-ul",
-          { note: note.id }
+          { note: note.id },
         );
-      } catch (err) {
-        // 单条标注渲染失败不拖垮整页
-        console.error("标注渲染失败，已跳过:", note.id, err);
       }
     }
     // 第二层：熟悉词淡高亮（Trancy 式被动曝光，跳过笔记标注）
-    if (familiarOn && vocabRe) {
+    if (mode === "study" && familiarOn && vocabRe) {
       body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
+        if (!changed.has(el)) return;
         const text = blocks[Number(el.dataset.para)]?.text ?? "";
         try {
-          wrapRangesInBlock(el, findVocabRanges(text, vocabRe), "mark-vocab", undefined, "[data-note]");
+          wrapRangesInBlock(
+            el,
+            findVocabRanges(text, vocabRe),
+            "mark-vocab",
+            undefined,
+            "[data-note]",
+          );
         } catch (err) {
           console.error("熟悉词渲染失败:", err);
         }
       });
     }
     // 第三层：低频词提示（Relingo 式，需词典就绪；跳过笔记与熟悉词）
-    if (rareOn && dictReady()) {
+    if (mode === "study" && rareOn && dictReady()) {
       const checker = makeRareChecker((w) => lookupDict(w)?.entry ?? null);
       body.querySelectorAll<HTMLElement>("[data-para]").forEach((el) => {
+        if (!changed.has(el)) return;
         const text = blocks[Number(el.dataset.para)]?.text ?? "";
         try {
-          wrapRangesInBlock(el, findRareRanges(text, checker), "mark-rare", undefined, "[data-note],.mark-vocab");
+          wrapRangesInBlock(
+            el,
+            findRareRanges(text, checker),
+            "mark-rare",
+            undefined,
+            "[data-note],.mark-vocab",
+          );
         } catch (err) {
           console.error("低频词渲染失败:", err);
         }
@@ -578,7 +798,9 @@ export default function ReaderPage({
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
-    body.querySelectorAll(".mark-linked").forEach((el) => el.classList.remove("mark-linked"));
+    body
+      .querySelectorAll(".mark-linked")
+      .forEach((el) => el.classList.remove("mark-linked"));
     if (linked) markEl(body, linked)?.classList.add("mark-linked");
   }, [linked, notes, blocks, editing]);
 
@@ -589,9 +811,13 @@ export default function ReaderPage({
     if (!note) return;
     if (mode === "view") linkToNote(note.id, false);
     // 高亮不做卡片交互（快速标记，无笔记内容）
-    if (note.style === "highlight") return;
+
     cancelClose();
-    setCard({ noteId: note.id, rect: t.getBoundingClientRect(), pinned: false });
+    setCard({
+      noteId: note.id,
+      rect: t.getBoundingClientRect(),
+      pinned: false,
+    });
   }
 
   function handleBodyOut(e: React.MouseEvent) {
@@ -605,7 +831,7 @@ export default function ReaderPage({
     const t = (e.target as Element).closest?.("[data-note]");
     if (!t) return; // 单击正文不查词（防误触，v1.4.1：查词改为双击）
     const note = notes.find((n) => n.id === t.getAttribute("data-note"));
-    if (!note || note.style === "highlight") return;
+    if (!note) return;
     if (mode === "view") linkToNote(note.id, false);
     cancelClose();
     setCard({ noteId: note.id, rect: t.getBoundingClientRect(), pinned: true });
@@ -688,6 +914,7 @@ export default function ReaderPage({
       mode: "create",
       rect: sel.rect,
       paraIndex: sel.paraIndex,
+      endParaIndex: sel.endParaIndex,
       startOffset: sel.start,
       endOffset: sel.end,
       selectedText: sel.text,
@@ -696,28 +923,43 @@ export default function ReaderPage({
     setCard(null);
   }
 
-  async function createNote(style: NoteStyle, noteText: string, snap: SelectionSnapshot) {
+  async function createNote(
+    style: NoteStyle,
+    noteText: string,
+    snap: SelectionSnapshot,
+    collect = false,
+  ) {
     if (!article) return;
     const paraText = paras[snap.paraIndex] ?? "";
-    const ctx = computeQuoteContext(paraText, snap.start, snap.end);
+    const ctx = {
+      quotePrefix: paraText.slice(Math.max(0, snap.start - 32), snap.start),
+      quoteSuffix: (paras[snap.endParaIndex ?? snap.paraIndex] ?? "").slice(
+        snap.end,
+        snap.end + 32,
+      ),
+    };
     await repo.createNote({
       articleId: article.id,
       paragraphIndex: snap.paraIndex,
+      endParagraphIndex: snap.endParaIndex ?? snap.paraIndex,
       startOffset: snap.start,
       endOffset: snap.end,
       selectedText: snap.text,
       noteText,
       style,
+      collect,
       ...ctx,
     });
   }
 
   async function highlightSelection() {
-    if (!sel) return;
+    if (!sel || writeLock.current) return;
+    writeLock.current = true;
     setSaving(true);
     setError("");
     try {
       await createNote("highlight", "", sel);
+      window.getSelection()?.removeAllRanges();
       await refreshNotes();
       setSel(null);
     } catch (e) {
@@ -725,11 +967,15 @@ export default function ReaderPage({
       setError("保存高亮失败：" + String(e));
     } finally {
       setSaving(false);
+      writeLock.current = false;
     }
   }
 
-  async function saveComposer(noteText: string) {
-    if (!composer) return;
+  async function saveComposer(
+    noteText: string,
+    collect = false,
+  ): Promise<boolean> {
+    if (!composer) return false;
     setSaving(true);
     setError("");
     try {
@@ -737,16 +983,31 @@ export default function ReaderPage({
         await createNote(
           composer.style,
           noteText,
-          { rect: composer.rect, paraIndex: composer.paraIndex, start: composer.startOffset, end: composer.endOffset, text: composer.selectedText }
+          {
+            rect: composer.rect,
+            paraIndex: composer.paraIndex,
+            endParaIndex: composer.endParaIndex,
+            start: composer.startOffset,
+            end: composer.endOffset,
+            text: composer.selectedText,
+          },
+          collect,
         );
       } else {
-        await repo.updateNote(composer.note.id, { noteText, style: composer.note.style });
+        await repo.updateNote(composer.note.id, {
+          noteText,
+          style: composer.note.style,
+          collect,
+        });
       }
+      window.getSelection()?.removeAllRanges();
       await refreshNotes();
       setComposer(null);
+      return true;
     } catch (e) {
       console.error(e);
       setError("保存笔记失败：" + String(e));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -767,6 +1028,7 @@ export default function ReaderPage({
     if (!(await confirm("删除这条笔记？"))) return;
     try {
       await repo.removeNote(note.id);
+      setLastDeleted(note.id);
       await refreshNotes();
     } catch (e) {
       console.error(e);
@@ -779,6 +1041,7 @@ export default function ReaderPage({
     if (!(await confirm("删除这条笔记？"))) return;
     try {
       await repo.removeNote(noteId);
+      setLastDeleted(noteId);
       await refreshNotes();
     } catch (e) {
       console.error(e);
@@ -789,68 +1052,24 @@ export default function ReaderPage({
   async function toggleLearned() {
     if (!article) return;
     const learned = article.status !== "learned";
-    await repo.setStatus(article.id, learned);
-    setArticle({ ...article, status: learned ? "learned" : "new", learnedAt: learned ? new Date().toISOString() : null });
-  }
-
-  /** 页内编辑（v1.3）：不离开阅读页修改标题/正文，保存后自动重定位标注 */
-  function startEdit() {
-    if (!article) return;
-    const html = ensureArticleHtml(article.content);
-    setEditTitle(article.title);
-    setEditSubtitle(article.subtitle);
-    setEditContent(html);
-    setEditOrig({ title: article.title, subtitle: article.subtitle, bodyText: blockTexts(html).join("\n") });
-    setSel(null);
-    setCard(null);
-    setEditing(true);
-  }
-
-  /** 编辑内容是否有改动（按可见文本比较，Quill 的格式归一不视为改动） */
-  function editDirty(): boolean {
-    return (
-      editTitle.trim() !== editOrig.title.trim() ||
-      editSubtitle.trim() !== editOrig.subtitle.trim() ||
-      blockTexts(editContent).join("\n") !== editOrig.bodyText
-    );
-  }
-
-  /** 退出编辑（v1.5.1 与编辑区「取消」合并为一个入口）：有改动时二次确认 */
-  async function tryExitEdit() {
-    if (editDirty() && !(await confirm("退出编辑将放弃未保存的修改，确定吗？", "放弃修改"))) return;
-    setEditing(false);
-  }
-
-  async function saveEdit() {
-    if (!article) return;
-    if (!blockTexts(editContent).join("").trim()) {
-      setError("正文不能为空");
-      return;
-    }
-    setSaving(true);
-    setError("");
     try {
-      const html = ensureArticleHtml(editContent);
-      const title = editTitle.trim() || blockTexts(html)[0]?.trim() || "无标题";
-      await repo.update(article.id, { title, subtitle: editSubtitle, content: html });
-      await relocateArticleNotes(repo, article.id, html);
+      await repo.setStatus(article.id, learned);
       setArticle({
         ...article,
-        title,
-        subtitle: editSubtitle,
-        content: html,
-        wordCount: countWordsHtml(html),
+        status: learned ? "learned" : "new",
+        learnedAt: learned ? new Date().toISOString() : null,
       });
-      await refreshNotes();
-      setEditing(false);
     } catch (e) {
-      console.error(e);
-      setError("保存失败：" + String(e));
-    } finally {
-      setSaving(false);
+      setError("保存阅读状态失败：" + String(e));
     }
   }
 
+  function startEdit() {
+    setSel(null);
+    setCard(null);
+    setDict(null);
+    setEditing(true);
+  }
   /** 孤儿笔记手动重定位（设计方案 6.1）：以用户新选区为准回写锚点 */
   function startReanchor(note: Note) {
     setCard(null);
@@ -863,9 +1082,16 @@ export default function ReaderPage({
     setError("");
     try {
       const paraText = paras[sel.paraIndex] ?? "";
-      const ctx = computeQuoteContext(paraText, sel.start, sel.end);
+      const ctx = {
+        quotePrefix: paraText.slice(Math.max(0, sel.start - 32), sel.start),
+        quoteSuffix: (paras[sel.endParaIndex ?? sel.paraIndex] ?? "").slice(
+          sel.end,
+          sel.end + 32,
+        ),
+      };
       await repo.relocateNote(reanchor.noteId, {
         paragraphIndex: sel.paraIndex,
+        endParagraphIndex: sel.endParaIndex ?? sel.paraIndex,
         startOffset: sel.start,
         endOffset: sel.end,
         selectedText: sel.text,
@@ -885,18 +1111,37 @@ export default function ReaderPage({
     if (!article) return;
     const lines: string[] = [`# ${article.title}`];
     if (article.subtitle) lines.push(`> ${article.subtitle}`);
-    lines.push("", `> ${fmtDate(article.createdAt)} 录入 · ${article.wordCount.toLocaleString()} 词 · ${anchoredNotes.length} 条笔记`, "", "## 笔记", "");
+    lines.push(
+      "",
+      `> ${fmtDate(article.createdAt)} 录入 · ${article.wordCount.toLocaleString()} 词 · ${anchoredNotes.length} 条笔记`,
+      "",
+      "## 笔记",
+      "",
+    );
     for (const n of anchoredNotes) {
       const paraText = paras[n.paragraphIndex] ?? "";
-      const quote = paraText ? extractSentence(paraText, n.startOffset, n.endOffset) : "";
-      lines.push(`- **${n.selectedText}**${n.noteText.trim() ? ` — ${n.noteText.trim()}` : "（高亮）"}`);
+      const quote =
+        (n.endParagraphIndex ?? n.paragraphIndex) !== n.paragraphIndex
+          ? n.selectedText
+          : paraText
+            ? extractSentence(paraText, n.startOffset, n.endOffset)
+            : "";
+      lines.push(
+        `- **${n.selectedText}**${n.noteText.trim() ? ` — ${n.noteText.trim()}` : "（高亮）"}`,
+      );
       if (quote) lines.push(`  > ${quote}`);
-      lines.push(`  （${n.style === "highlight" ? "高亮" : "划线笔记"} · ${fmtDateTime(n.createdAt)}）`, "");
+      lines.push(
+        `  （${n.style === "highlight" ? "高亮" : "划线笔记"} · ${fmtDateTime(n.createdAt)}）`,
+        "",
+      );
     }
     if (orphanNotes.length > 0) {
       lines.push("## 未定位", "");
       for (const n of orphanNotes) {
-        lines.push(`- **${n.selectedText}**${n.noteText.trim() ? ` — ${n.noteText.trim()}` : ""}`, "");
+        lines.push(
+          `- **${n.selectedText}**${n.noteText.trim() ? ` — ${n.noteText.trim()}` : ""}`,
+          "",
+        );
       }
     }
     const safeName = article.title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
@@ -923,27 +1168,81 @@ export default function ReaderPage({
       </div>
     );
   }
-  if (!article) return <div className="main-inner"><p className="page-sub">加载中…</p></div>;
+  if (!article)
+    return (
+      <div className="main-inner">
+        {error ? (
+          <>
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+            <button className="btn" onClick={onBack}>
+              返回文章库
+            </button>
+          </>
+        ) : (
+          <p className="page-sub">加载中…</p>
+        )}
+      </div>
+    );
 
-  const activeNote = card ? notes.find((n) => n.id === card.noteId) ?? null : null;
+  const activeNote = card
+    ? (notes.find((n) => n.id === card.noteId) ?? null)
+    : null;
   const anchoredNotes = notes.filter((n) => n.anchorStatus === "anchored");
   const orphanNotes = notes.filter((n) => n.anchorStatus === "orphan");
-  const derived = article.status === "learned" ? "learned" : anchoredNotes.length > 0 ? "learning" : "new";
+  const derived =
+    article.status === "learned"
+      ? "learned"
+      : article.lastOpenedAt || anchoredNotes.length > 0
+        ? "learning"
+        : "new";
   const badgeCls =
-    derived === "learned" ? "badge-learned" : derived === "learning" ? "badge-learning" : "badge-new";
-  const badgeLabel = derived === "learned" ? "已学" : derived === "learning" ? "学习中" : "未学";
+    derived === "learned"
+      ? "badge-learned"
+      : derived === "learning"
+        ? "badge-learning"
+        : "badge-new";
+  const badgeLabel =
+    derived === "learned"
+      ? "已完成"
+      : derived === "learning"
+        ? "阅读中"
+        : "未开始";
 
   return (
-    <div className="main-inner reader-inner">
+    <div
+      className={
+        "main-inner reader-inner" + (mode === "view" ? " focus-mode" : "")
+      }
+      style={
+        {
+          "--reader-font": readingStyle.font + "px",
+          "--reader-line": readingStyle.line,
+        } as React.CSSProperties
+      }
+    >
       <div className="reader-topbar">
         <button className="btn btn-ghost" onClick={onBack}>
           ← 返回
         </button>
         <span className="reader-navbtns">
-          <button className="btn" onClick={() => navArticle(-1)} title="上一篇（K）" aria-label="上一篇">
+          <button
+            className="btn"
+            onClick={() => navArticle(-1)}
+            disabled={!navEdges.prev || editing}
+            title="上一篇（K）"
+            aria-label="上一篇"
+          >
             ‹
           </button>
-          <button className="btn" onClick={() => navArticle(1)} title="下一篇（J）" aria-label="下一篇">
+          <button
+            className="btn"
+            onClick={() => navArticle(1)}
+            disabled={!navEdges.next || editing}
+            title="下一篇（J）"
+            aria-label="下一篇"
+          >
             ›
           </button>
         </span>
@@ -951,31 +1250,94 @@ export default function ReaderPage({
         <span className="spacer" />
         {!editing && (
           <>
-            <span className="seg" role="tablist" aria-label="阅读模式">
-              <button className={mode === "study" ? "active" : ""} onClick={() => setMode("study")}>
-                📖 学习
+            <span className="seg" aria-label="阅读模式">
+              <button
+                aria-pressed={mode === "study"}
+                className={mode === "study" ? "active" : ""}
+                onClick={() => setMode("study")}
+              >
+                精读
               </button>
-              <button className={mode === "view" ? "active" : ""} onClick={() => setMode("view")}>
-                🗂 查看
+              <button
+                aria-pressed={mode === "view"}
+                className={mode === "view" ? "active" : ""}
+                onClick={() => setMode("view")}
+              >
+                专注
               </button>
             </span>
             <button className="btn" onClick={toggleLearned}>
-              {article.status === "learned" ? "取消已学" : "标记已学"}
+              {article.status === "learned" ? "取消完成" : "标记完成"}
             </button>
-            <button className="btn" onClick={toggleSide} title="右侧栏：笔记列表 + AI 助手">
-              {side === "off" ? "▤ 边栏" : "▤ 收起边栏"}
+            <button
+              className="btn"
+              onClick={toggleSide}
+              title="右侧栏：笔记列表 + AI 助手"
+            >
+              {side === "off" ? (
+                <>
+                  <PanelRightOpen size={16} />
+                  辅助栏
+                </>
+              ) : (
+                <>
+                  <PanelRightClose size={16} />
+                  收起
+                </>
+              )}
             </button>
           </>
         )}
-        <button className="btn btn-primary" onClick={editing ? () => void tryExitEdit() : startEdit}>
-          {editing ? "退出编辑" : "✏️ 编辑"}
+        <button
+          className="btn"
+          onClick={() => {
+            void repo
+              .listRevisions(id)
+              .then(setRevisions)
+              .catch((e) => setError(String(e)));
+          }}
+        >
+          <History size={16} />
+          历史
+        </button>
+        <button className="btn" onClick={startEdit} disabled={editing}>
+          {editing ? (
+            "编辑中"
+          ) : (
+            <>
+              <Pencil size={16} />
+              编辑
+            </>
+          )}
         </button>
       </div>
-      {error && <p className="form-error">{error}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {lastDeleted && (
+        <div className="inline-feedback success">
+          标注已移入回收站。
+          <button
+            className="btn"
+            onClick={() => {
+              void repo
+                .restore("note", lastDeleted)
+                .then(refreshNotes)
+                .then(() => setLastDeleted(null))
+                .catch((e) => setError(String(e)));
+            }}
+          >
+            撤销删除
+          </button>
+        </div>
+      )}
       {reanchor && (
         <div className="reanchor-bar">
           <span>
-            正在重新定位「{reanchor.term}」：在正文中选中它当前位置，然后点「确认定位」。
+            正在重新定位「{reanchor.term}
+            」：在正文中选中它当前位置，然后点「确认定位」。
           </span>
           <button className="btn btn-ghost" onClick={() => setReanchor(null)}>
             取消
@@ -984,31 +1346,17 @@ export default function ReaderPage({
       )}
 
       {editing ? (
-        <div className="reader-editor">
-          <div className="field">
-            <label htmlFor="re-title">标题（留空自动取正文首段）</label>
-            <input id="re-title" type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="re-subtitle">副标题（可选）</label>
-            <input
-              id="re-subtitle"
-              type="text"
-              placeholder="副标题（可选）"
-              value={editSubtitle}
-              onChange={(e) => setEditSubtitle(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label>正文（回车分段 · 选中文字加粗/斜体 · 标题可作段落锚点）</label>
-            <RichEditor initialHtml={editContent} onChange={setEditContent} />
-          </div>
-          <div className="modal-actions">
-            <button className="btn btn-primary" onClick={saveEdit} disabled={saving}>
-              {saving ? "保存中…" : "保存（自动重定位标注）"}
-            </button>
-          </div>
-        </div>
+        <ArticleEditor
+          key={article.id}
+          article={article}
+          onClose={() => setEditing(false)}
+          onSaved={async () => {
+            const updated = await repo.get(id);
+            if (updated) setArticle(updated);
+            await refreshNotes();
+            setEditing(false);
+          }}
+        />
       ) : (
         <div className="reader-cols">
           {mode === "study" && blocks.length > 0 && (
@@ -1031,7 +1379,9 @@ export default function ReaderPage({
             <div className="reader-head">
               <div className="reader-info">
                 <h2 className="reader-title">{article.title}</h2>
-                {article.subtitle && <div className="reader-subtitle">{article.subtitle}</div>}
+                {article.subtitle && (
+                  <div className="reader-subtitle">{article.subtitle}</div>
+                )}
                 <div className="reader-meta">
                   <span>{fmtDate(article.createdAt)} 录入</span>
                   <span className={"badge " + badgeCls}>{badgeLabel}</span>
@@ -1042,7 +1392,9 @@ export default function ReaderPage({
                     title="在右侧栏查看本文笔记列表"
                   >
                     {anchoredNotes.length} 条笔记
-                    {orphanNotes.length > 0 ? ` · ${orphanNotes.length} 条未定位` : ""}
+                    {orphanNotes.length > 0
+                      ? ` · ${orphanNotes.length} 条未定位`
+                      : ""}
                   </button>
                 </div>
               </div>
@@ -1060,7 +1412,28 @@ export default function ReaderPage({
           </div>
 
           {side !== "off" && (
-            <aside className="reader-side" aria-label="笔记与 AI 助手">
+            <button
+              className="reader-drawer-backdrop"
+              aria-label="收起辅助栏"
+              onClick={() => setSide("off")}
+            />
+          )}
+          {side !== "off" && (
+            <aside
+              className="reader-side"
+              aria-label="笔记与 AI 助手"
+              ref={sideRef}
+              role={drawer ? "dialog" : undefined}
+              aria-modal={drawer ? true : undefined}
+              tabIndex={-1}
+            >
+              <button
+                className="drawer-close dict-icon"
+                aria-label="关闭辅助栏"
+                onClick={() => setSide("off")}
+              >
+                <X size={18} />
+              </button>
               <div className="rs-tabs" role="tablist" aria-label="右侧栏面板">
                 <button
                   role="tab"
@@ -1068,8 +1441,10 @@ export default function ReaderPage({
                   className={"rs-tab" + (side === "notes" ? " active" : "")}
                   onClick={() => setSide("notes")}
                 >
-                  📝 笔记
-                  {anchoredNotes.length > 0 && <span className="rs-count">{anchoredNotes.length}</span>}
+                  笔记
+                  {anchoredNotes.length > 0 && (
+                    <span className="rs-count">{anchoredNotes.length}</span>
+                  )}
                 </button>
                 <button
                   role="tab"
@@ -1077,16 +1452,22 @@ export default function ReaderPage({
                   className={"rs-tab" + (side === "ai" ? " active" : "")}
                   onClick={() => setSide("ai")}
                 >
-                  ✨ AI 助手
+                  AI 助手
                 </button>
               </div>
 
               <div className="rs-pane" hidden={side !== "notes"}>
-                {anchoredNotes.length > 0 && (
+                {notes.length > 0 && (
                   <div className="rs-notes-head">
-                    <span className="rs-notes-title">本文笔记 · 共 {anchoredNotes.length} 条</span>
+                    <span className="rs-notes-title">
+                      本文笔记 · 共 {anchoredNotes.length} 条
+                    </span>
                     <span className="rs-notes-actions">
-                      <button className="rs-note-btn" onClick={exportNotesMd} title="导出为 Markdown 文件">
+                      <button
+                        className="rs-note-btn"
+                        onClick={exportNotesMd}
+                        title="导出为 Markdown 文件"
+                      >
                         ⬇ 导出
                       </button>
                     </span>
@@ -1096,46 +1477,110 @@ export default function ReaderPage({
                   {anchoredNotes.length === 0 && orphanNotes.length === 0 ? (
                     <p className="np-empty">
                       {mode === "study"
-                        ? "还没有笔记。划选正文文字可写划线笔记、🖍 高亮、🔍 释义或 🤖 问 AI；双击单词直接查词典。"
-                        : "还没有笔记。切回「学习」模式划选文字即可创建。"}
+                        ? "划选正文可写笔记或高亮；双击单词查词并加入词汇。"
+                        : "专注阅读时暂停新增标注。切回精读可以记笔记和收词。"}
                     </p>
                   ) : (
                     <>
                       {anchoredNotes.map((n) => (
-                        <button
-                          key={n.id}
-                          className={"np-item" + (linked === n.id ? " np-item-active" : "")}
-                          data-panel-note={n.id}
-                          onMouseEnter={() => linkToNote(n.id, true)}
-                          onMouseLeave={clearLink}
-                          onClick={() => locateNote(n.id)}
-                        >
-                          <span className={"np-style " + (n.style === "highlight" ? "hl" : "ul")} aria-hidden />
-                          <span className="np-body">
-                            <span className="np-term">{n.selectedText}</span>
-                            {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
-                            <span className="np-meta">
-                              {fmtDateTime(n.createdAt)} · {n.style === "highlight" ? "高亮" : "划线笔记"}
+                        <div className="note-entry" key={n.id}>
+                          <button
+                            key={n.id}
+                            className={
+                              "np-item" +
+                              (linked === n.id ? " np-item-active" : "")
+                            }
+                            data-panel-note={n.id}
+                            onMouseEnter={() => linkToNote(n.id, true)}
+                            onMouseLeave={clearLink}
+                            onClick={() => locateNote(n.id)}
+                          >
+                            <span
+                              className={
+                                "np-style " +
+                                (n.style === "highlight" ? "hl" : "ul")
+                              }
+                              aria-hidden
+                            />
+                            <span className="np-body">
+                              <span className="np-term">{n.selectedText}</span>
+                              {n.noteText.trim() !== "" && (
+                                <span className="np-note">{n.noteText}</span>
+                              )}
+                              <span className="np-meta">
+                                {fmtDateTime(n.createdAt)} ·{" "}
+                                {n.style === "highlight" ? "高亮" : "划线笔记"}
+                              </span>
                             </span>
-                          </span>
-                        </button>
+                          </button>
+                          <div className="note-entry-actions">
+                            <button
+                              className="dict-icon"
+                              aria-label={"编辑标注" + n.selectedText}
+                              onClick={(e) =>
+                                setComposer({
+                                  mode: "edit",
+                                  note: n,
+                                  rect: e.currentTarget.getBoundingClientRect(),
+                                })
+                              }
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              className="dict-icon"
+                              aria-label={"收录词汇" + n.selectedText}
+                              onClick={() => {
+                                void repo
+                                  .collectNote(n.id)
+                                  .then(() => setError(""))
+                                  .catch((e) => setError(String(e)));
+                              }}
+                            >
+                              <BookMarked size={13} />
+                            </button>
+                            <button
+                              className="dict-icon danger"
+                              aria-label={"删除标注" + n.selectedText}
+                              onClick={() => void deleteNoteById(n.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
                       ))}
                       {orphanNotes.length > 0 && (
                         <div className="np-orphans">
-                          <div className="rs-notes-title">未定位 · {orphanNotes.length} 条</div>
-                          <p className="np-empty">正文修改后未能重新定位的笔记。</p>
+                          <div className="rs-notes-title">
+                            未定位 · {orphanNotes.length} 条
+                          </div>
+                          <p className="np-empty">
+                            正文修改后未能重新定位的笔记。
+                          </p>
                           {orphanNotes.map((n) => (
                             <div key={n.id} className="np-item np-orphan">
                               <span className="np-body">
-                                <span className="np-term">{n.selectedText}</span>
-                                {n.noteText.trim() !== "" && <span className="np-note">{n.noteText}</span>}
-                                <span className="np-meta">{fmtDateTime(n.createdAt)}</span>
+                                <span className="np-term">
+                                  {n.selectedText}
+                                </span>
+                                {n.noteText.trim() !== "" && (
+                                  <span className="np-note">{n.noteText}</span>
+                                )}
+                                <span className="np-meta">
+                                  {fmtDateTime(n.createdAt)}
+                                </span>
                               </span>
                               <span className="np-orphan-actions">
-                                <button className="np-del" onClick={() => startReanchor(n)}>
+                                <button
+                                  className="np-del"
+                                  onClick={() => startReanchor(n)}
+                                >
                                   重新定位
                                 </button>
-                                <button className="np-del" onClick={() => deleteNoteById(n.id)}>
+                                <button
+                                  className="np-del"
+                                  onClick={() => deleteNoteById(n.id)}
+                                >
                                   删除
                                 </button>
                               </span>
@@ -1164,18 +1609,26 @@ export default function ReaderPage({
         </div>
       )}
 
-      {sel && !composer && mode === "study" && !reanchor && (
+      {sel && !composer && !saving && mode === "study" && !reanchor && (
         <SelectionToolbar
           rect={sel.rect}
           text={sel.text}
           onNote={openNoteComposer}
           onHighlight={highlightSelection}
           onDefine={defineSelection}
-          onAskAi={aiConfigured() ? () => { const t = sel.text; setSel(null); askAi(t); } : undefined}
+          onAskAi={
+            aiConfigured()
+              ? () => {
+                  const t = sel.text;
+                  setSel(null);
+                  askAi(t);
+                }
+              : undefined
+          }
         />
       )}
       {sel && !composer && mode === "study" && reanchor && (
-        <div className="popover sel-toolbar">
+        <div className="popover sel-toolbar reanchor-toolbar">
           <span className="reanchor-label">定位到当前选区？</span>
           <button onClick={confirmReanchor}>✓ 确认定位</button>
           <button onClick={() => setSel(null)}>取消</button>
@@ -1183,24 +1636,116 @@ export default function ReaderPage({
       )}
       {composer && (
         <NoteComposer
+          key={
+            composer.mode === "edit"
+              ? composer.note.id
+              : String(composer.paraIndex) + ":" + composer.startOffset
+          }
+          draftKey={
+            "reading-practice.noteDraft." +
+            id +
+            "." +
+            (composer.mode === "edit"
+              ? composer.note.id
+              : String(composer.paraIndex) + ":" + composer.startOffset)
+          }
           rect={composer.rect}
-          initialText={composer.mode === "create" ? composer.initialText ?? "" : composer.note.noteText}
+          initialText={
+            composer.mode === "create"
+              ? (composer.initialText ?? "")
+              : composer.note.noteText
+          }
           saving={saving}
           onSave={saveComposer}
           onCancel={() => setComposer(null)}
         />
       )}
-      {card && activeNote && <NoteCard note={activeNote} rect={card.rect} onEdit={editCardNote} onDelete={deleteCardNote} />}
+      {card && activeNote && (
+        <NoteCard
+          note={activeNote}
+          rect={card.rect}
+          onEdit={editCardNote}
+          onDelete={deleteCardNote}
+        />
+      )}
       {dict && (
         <DictPopup
           state={dict}
           canNote={mode === "study"}
+          onCollect={async () => {
+            if (!article) return;
+            const p = paras[dict.paraIndex] ?? "";
+            await repo.createNote({
+              articleId: article.id,
+              paragraphIndex: dict.paraIndex,
+              startOffset: dict.start,
+              endOffset: dict.end,
+              selectedText: dict.word,
+              noteText: dict.result?.entry.translation ?? "",
+              style: "underline",
+              quotePrefix: p.slice(Math.max(0, dict.start - 32), dict.start),
+              quoteSuffix: p.slice(dict.end, dict.end + 32),
+              collect: true,
+            });
+            await refreshNotes();
+          }}
           onNote={() => noteFromDict(dict)}
           onAiNote={(text) => noteFromDict(dict, text)}
           onClose={() => setDict(null)}
         />
       )}
       {hint && <div className="kbd-hint">{hint}</div>}
+      {revisions && (
+        <Dialog title="文章修订历史" onClose={() => setRevisions(null)}>
+          <p className="muted">恢复时会创建一个新修订，并重新定位所有标注。</p>
+          {!revisions.length ? (
+            <p>还没有历史修订。</p>
+          ) : (
+            revisions.map((r) => (
+              <details className="revision-entry" key={r.id}>
+                <summary>
+                  版本 {r.revision} · {fmtDateTime(r.createdAt)} · {r.title}
+                </summary>
+                <div className="revision-preview">
+                  {parseBlocks(r.content)
+                    .map((b) => b.text)
+                    .join("\n\n")}
+                </div>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    void (async () => {
+                      if (
+                        !(await confirm(
+                          "恢复这个版本？当前内容会保留在历史中。",
+                          "恢复版本",
+                        ))
+                      )
+                        return;
+                      try {
+                        await repo.update(id, {
+                          title: r.title,
+                          subtitle: r.subtitle,
+                          content: r.content,
+                          expectedRevision: article.revision,
+                        });
+                        const a = await repo.get(id);
+                        if (a) setArticle(a);
+                        await refreshNotes();
+                        setRevisions(null);
+                      } catch (e) {
+                        setError(String(e));
+                      }
+                    })();
+                  }}
+                >
+                  恢复为新版本
+                </button>
+              </details>
+            ))
+          )}
+        </Dialog>
+      )}
       {dialog}
     </div>
   );

@@ -1,0 +1,9 @@
+✔ [UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输入 (166.609667ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 571.063625

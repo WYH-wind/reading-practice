@@ -1,0 +1,24 @@
+
+running 4 tests
+test ai::tests::endpoints_restrict_transport_and_credentials ... ok
+test desktop::tests::atomic_file_is_complete ... ok
+test store::tests::rejected_batch_rolls_back_and_revision_is_optimistic ... ok
+test store::tests::upgrading_legacy_database_keeps_rows_and_creates_consistent_backup ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running unittests src/lib.rs (src-tauri/target/debug/deps/reading_practice_lib-eb7142fc4ebe638f)
+     Running unittests src/main.rs (src-tauri/target/debug/deps/reading_practice-3d27c3efd740a739)
+   Doc-tests reading_practice_lib
