@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { ActivityDay } from "../db/repo";
 import { repo } from "../db";
 import {
+  COUNTDOWNS_KEY,
+  DIARY_PREFIX,
+  dayDifference,
+  loadCountdowns,
+} from "../lib/calendar";
+import type { Countdown } from "../lib/calendar";
+import {
   buildActivityMap,
   computeStreak,
   isLearningDay,
@@ -74,6 +81,67 @@ export default function CalendarPage() {
   });
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [tip, setTip] = useState<Tip | null>(null);
+  const [diaries, setDiaries] = useState<Record<string, string>>(() => {
+    const entries: Record<string, string> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(DIARY_PREFIX))
+          entries[key.slice(DIARY_PREFIX.length)] =
+            localStorage.getItem(key) ?? "";
+      }
+    } catch {
+      /* The save action reports storage failures. */
+    }
+    return entries;
+  });
+  const [countdowns, setCountdowns] = useState<Countdown[]>(loadCountdowns);
+  const [countdownTitle, setCountdownTitle] = useState("");
+  const [countdownDate, setCountdownDate] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState("");
+
+  function updateDiary(value: string) {
+    setDiaries((old) => ({ ...old, [selectedDate]: value }));
+    try {
+      if (value) localStorage.setItem(DIARY_PREFIX + selectedDate, value);
+      else localStorage.removeItem(DIARY_PREFIX + selectedDate);
+      setStorageError("");
+    } catch {
+      setStorageError("日记保存失败，请检查本地存储空间。当前内容仍在页面中。");
+    }
+  }
+
+  function saveCountdowns(next: Countdown[]): boolean {
+    try {
+      localStorage.setItem(COUNTDOWNS_KEY, JSON.stringify(next));
+      setCountdowns(next);
+      setStorageError("");
+      return true;
+    } catch {
+      setStorageError("倒计时保存失败，请检查本地存储空间。");
+      return false;
+    }
+  }
+
+  function submitCountdown(e: React.FormEvent) {
+    e.preventDefault();
+    const title = countdownTitle.trim();
+    if (!title || !countdownDate) return;
+    const item = {
+      id: editingId ?? crypto.randomUUID(),
+      title,
+      date: countdownDate,
+    };
+    const next = editingId
+      ? countdowns.map((c) => (c.id === editingId ? item : c))
+      : [...countdowns, item];
+    if (saveCountdowns(next)) {
+      setCountdownTitle("");
+      setCountdownDate("");
+      setEditingId(null);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -159,6 +227,11 @@ export default function CalendarPage() {
       </p>
 
       {error && <p className="form-error">{error}</p>}
+      {storageError && (
+        <p className="form-error" role="alert">
+          {storageError}
+        </p>
+      )}
 
       <div className="cal-layout">
         <div className="cal-main">
@@ -209,7 +282,13 @@ export default function CalendarPage() {
                     key={dateKey}
                     role="button"
                     tabIndex={0}
-                    aria-label={dateKey + "，学习活动 " + count + " 次"}
+                    aria-label={
+                      dateKey +
+                      "，学习活动 " +
+                      count +
+                      " 次" +
+                      (diaries[dateKey]?.trim() ? "，有日记" : "")
+                    }
                     aria-pressed={selectedDate === dateKey}
                     onClick={() => setSelectedDate(dateKey)}
                     onKeyDown={(e) => {
@@ -225,6 +304,9 @@ export default function CalendarPage() {
                     onMouseLeave={() => setTip(null)}
                   >
                     <span className="cal-day">{day}</span>
+                    {diaries[dateKey]?.trim() && (
+                      <span className="cal-diary-dot" title="有日记" />
+                    )}
                     {hasArticles ? (
                       <span className="cal-flower">
                         <Flower
@@ -252,7 +334,118 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <aside className="cal-side" aria-label="学习概览">
+        <aside className="cal-side" aria-label="日历详情">
+          <section className="cal-stat-card cal-diary">
+            <h3>随手记 · {selectedDate}</h3>
+            <label className="cal-field-label" htmlFor="calendar-diary">
+              记录今天的想法
+            </label>
+            <textarea
+              id="calendar-diary"
+              value={diaries[selectedDate] ?? ""}
+              onChange={(e) => updateDiary(e.target.value)}
+              placeholder="这一刻，想记下什么？"
+              rows={5}
+            />
+            <span className="cal-stat-label">输入后自动保存</span>
+          </section>
+          <section className="cal-stat-card cal-countdowns">
+            <h3>倒计时</h3>
+            {countdowns.length === 0 && <p>为期待的日子添加倒计时。</p>}
+            {[...countdowns]
+              .sort((a, b) => a.date.localeCompare(b.date))
+              .map((item) => {
+                const difference = dayDifference(item.date, today);
+                return (
+                  <div className="cal-countdown-item" key={item.id}>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <span className="cal-stat-label">{item.date}</span>
+                    </div>
+                    <span className="cal-countdown-days">
+                      {difference > 0
+                        ? `还有 ${difference} 天`
+                        : difference === 0
+                          ? "就是今天"
+                          : `已过 ${-difference} 天`}
+                    </span>
+                    <div className="cal-countdown-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setCountdownTitle(item.title);
+                          setCountdownDate(item.date);
+                        }}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          if (
+                            window.confirm(`删除“${item.title}”倒计时？`) &&
+                            saveCountdowns(
+                              countdowns.filter((c) => c.id !== item.id),
+                            ) &&
+                            editingId === item.id
+                          ) {
+                            setEditingId(null);
+                            setCountdownTitle("");
+                            setCountdownDate("");
+                          }
+                        }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            <form onSubmit={submitCountdown} className="cal-countdown-form">
+              <label htmlFor="countdown-title">
+                {editingId ? "编辑倒计时" : "添加倒计时"}
+              </label>
+              <input
+                id="countdown-title"
+                value={countdownTitle}
+                onChange={(e) => setCountdownTitle(e.target.value)}
+                placeholder="例如：考试、旅行"
+                maxLength={80}
+                required
+              />
+              <label className="cal-field-label" htmlFor="countdown-date">
+                目标日期
+              </label>
+              <input
+                id="countdown-date"
+                type="date"
+                value={countdownDate}
+                onChange={(e) => setCountdownDate(e.target.value)}
+                required
+              />
+              <div>
+                <button className="btn btn-primary" type="submit">
+                  {editingId ? "保存修改" : "添加"}
+                </button>
+                {editingId && (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setCountdownTitle("");
+                      setCountdownDate("");
+                    }}
+                  >
+                    取消
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
           <div className="cal-stat-card">
             <h3>{selectedDate}</h3>
             <p>
@@ -287,6 +480,9 @@ export default function CalendarPage() {
           </div>
           <div className="cal-legend">
             <span className="cal-legend-title">图例</span>
+            <span>
+              <span className="cal-diary-dot cal-diary-dot-legend" /> 有日记
+            </span>
             <span>
               <svg
                 className="flower flower-legend"

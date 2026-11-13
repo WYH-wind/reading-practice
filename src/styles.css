@@ -3615,3 +3615,70 @@ select {
     scroll-behavior: auto !important;
   }
 }
+
+/* 日历随手记和倒计时 */
+.cal-diary-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--flower);
+}
+.cal-diary-dot-legend {
+  position: static;
+  display: inline-block;
+  margin: 0 10px 2px 2px;
+}
+.cal-diary textarea,
+.cal-countdown-form input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.cal-diary textarea {
+  resize: vertical;
+  min-height: 105px;
+}
+.cal-field-label {
+  font-size: 12px;
+  color: var(--ink2);
+}
+.cal-countdown-form {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.cal-countdown-form > label:first-child {
+  font-size: 13px;
+  font-weight: 600;
+}
+.cal-countdown-item {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+.cal-countdown-item > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cal-countdown-days {
+  display: block;
+  color: var(--flower);
+  font-weight: 600;
+  margin-top: 5px;
+}
+.cal-countdown-actions {
+  display: flex;
+}
+.cal-countdown-actions .btn {
+  padding: 3px 8px;
+  font-size: 12px;
+}

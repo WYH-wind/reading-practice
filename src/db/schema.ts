@@ -98,6 +98,7 @@ export function allowedClientKey(key: string): boolean {
     key.startsWith("rp.ai.chat.") ||
     /^rp\.ai\.(baseUrl|model|enabled)$/.test(key) ||
     key.startsWith("rp.tts.") ||
+    key.startsWith("reading-practice.calendar.") ||
     /^reading-practice\.(mode\.|readerSide$|familiar$|rare$|draft\.|noteDraft\.|navCollapsed$|restore-point-do-not-export$|library$|font$|line$|autoCollect$|kbdhint$|review\.)/.test(
       key,
     )

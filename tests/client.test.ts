@@ -338,3 +338,25 @@ test("[AI-11] 无效 JSON 不回显服务正文，禁用 AI 不发起请求", as
     },
   );
 });
+
+test("日历日记和倒计时随备份导出并恢复", async () => {
+  localStorage.setItem(
+    "reading-practice.calendar.diary.2026-11-13",
+    "今天的记录",
+  );
+  localStorage.setItem(
+    "reading-practice.calendar.countdowns",
+    '[{"id":"1","title":"旅行","date":"2027-01-01"}]',
+  );
+  const backup = await exportBackup(createMemoryRepo());
+  localStorage.clear();
+  restoreClientData(backup, "overwrite");
+  assert.equal(
+    localStorage.getItem("reading-practice.calendar.diary.2026-11-13"),
+    "今天的记录",
+  );
+  assert.match(
+    localStorage.getItem("reading-practice.calendar.countdowns")!,
+    /旅行/,
+  );
+});
