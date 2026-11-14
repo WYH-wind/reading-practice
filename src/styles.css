@@ -3682,3 +3682,228 @@ select {
   padding: 3px 8px;
   font-size: 12px;
 }
+
+.cal-legend-trigger {
+  position: relative;
+  display: inline-block;
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: help;
+}
+.cal-legend-popover {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 210px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: 0 6px 20px #0002;
+}
+.cal-legend-trigger:hover .cal-legend-popover,
+.cal-legend-trigger:focus .cal-legend-popover {
+  display: block;
+}
+.cal-entry-form {
+  display: grid;
+  gap: 8px;
+}
+.cal-countdown-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.cal-entry-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cal-entry-list {
+  margin-top: 4px;
+}
+.cal-other-countdowns {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 10px;
+}
+.cal-other-countdowns h4 {
+  margin: 0 0 5px;
+  font-size: 13px;
+}
+.cal-countdown-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cal-countdown-link span:last-child {
+  color: var(--flower);
+  font-size: 12px;
+}
+
+.cal-date-filter {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.cal-date-picker {
+  position: relative;
+}
+.cal-date-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cal-date-trigger svg {
+  color: var(--ink2);
+  flex: none;
+}
+.cal-date-trigger:hover,
+.cal-date-trigger[aria-expanded="true"] {
+  border-color: var(--ink2);
+  background: var(--fill);
+}
+.cal-date-trigger:focus-visible,
+.cal-date-popover button:focus-visible,
+.cal-date-popover input:focus-visible,
+.cal-date-popover select:focus-visible {
+  outline: 2px solid var(--flower);
+  outline-offset: 2px;
+}
+.cal-date-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 7px);
+  left: 0;
+  width: 260px;
+  max-width: min(290px, calc(100vw - 48px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(40, 50, 40, 0.16);
+}
+.cal-date-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.cal-date-nav {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--ink2);
+  background: transparent;
+  cursor: pointer;
+}
+.cal-date-nav:hover,
+.cal-date-day:hover,
+.cal-date-today:hover {
+  background: var(--fill);
+}
+.cal-date-month-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cal-date-month-controls input,
+.cal-date-month-controls select {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+.cal-date-month-controls input {
+  width: 43px;
+  text-align: right;
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+.cal-date-month-controls select {
+  padding: 4px 0;
+  cursor: pointer;
+}
+.cal-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+.cal-date-weekday {
+  padding: 5px 0;
+  font-size: 11px;
+  color: var(--ink2);
+}
+.cal-date-day {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cal-date-day.is-today {
+  color: var(--flower);
+  font-weight: 700;
+  background: var(--flower-soft);
+}
+.cal-date-day.is-selected {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  font-weight: 600;
+}
+.cal-date-today {
+  display: block;
+  margin: 8px auto 0;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--ink2);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}

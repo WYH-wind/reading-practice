@@ -360,3 +360,29 @@ test("日历日记和倒计时随备份导出并恢复", async () => {
     /旅行/,
   );
 });
+
+test("旧日记和倒计时可在统一日历记录中读取，保存后不重复导入", async () => {
+  const { loadCalendarEntries, ENTRIES_KEY } =
+    await import("../src/lib/calendar.ts");
+  localStorage.setItem("reading-practice.calendar.diary.2026-11-13", "旧日记");
+  localStorage.setItem(
+    "reading-practice.calendar.countdowns",
+    JSON.stringify([{ id: "old", title: "旅行", date: "2026-12-01" }]),
+  );
+  const migrated = loadCalendarEntries();
+  assert.equal(migrated.length, 2);
+  assert.ok(
+    migrated.some((entry) => entry.text === "旧日记" && !entry.countdown),
+  );
+  assert.ok(migrated.some((entry) => entry.text === "旅行" && entry.countdown));
+  localStorage.setItem(
+    ENTRIES_KEY,
+    JSON.stringify(migrated.filter((entry) => entry.countdown)),
+  );
+  assert.deepEqual(
+    loadCalendarEntries().map((entry) => entry.text),
+    ["旅行"],
+  );
+  localStorage.setItem(ENTRIES_KEY, "invalid");
+  assert.throws(() => loadCalendarEntries());
+});
