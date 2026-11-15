@@ -28,6 +28,7 @@ import NoteComposer from "../components/NoteComposer";
 import NoteCard from "../components/NoteCard";
 import DictPopup, { type DictPopupState } from "../components/DictPopup";
 import ArticleEditor from "./ArticleEditor";
+import { countCharactersHtml } from "../lib/html";
 import AiCopilot from "../components/AiCopilot";
 import { ensureDict, dictReady, lookupDict } from "../lib/dict";
 import {
@@ -1113,7 +1114,7 @@ export default function ReaderPage({
     if (article.subtitle) lines.push(`> ${article.subtitle}`);
     lines.push(
       "",
-      `> ${fmtDate(article.createdAt)} 录入 · ${article.wordCount.toLocaleString()} 词 · ${anchoredNotes.length} 条笔记`,
+      `> ${fmtDate(article.createdAt)} 录入 · ${countCharactersHtml(article.content).toLocaleString()} 字 · ${article.wordCount.toLocaleString()} 词 · ${anchoredNotes.length} 条笔记`,
       "",
       "## 笔记",
       "",
@@ -1210,6 +1211,21 @@ export default function ReaderPage({
         ? "阅读中"
         : "未开始";
 
+  if (editing)
+    return (
+      <ArticleEditor
+        key={article.id}
+        article={article}
+        onClose={() => setEditing(false)}
+        onSaved={async () => {
+          const updated = await repo.get(id);
+          if (updated) setArticle(updated);
+          await refreshNotes();
+          setEditing(false);
+        }}
+      />
+    );
+
   return (
     <div
       className={
@@ -1272,17 +1288,19 @@ export default function ReaderPage({
             <button
               className="btn"
               onClick={toggleSide}
-              title="右侧栏：笔记列表 + AI 助手"
+              title={side === "off" ? "展开笔记与 AI" : "收起笔记与 AI"}
+              aria-label={side === "off" ? "展开笔记与 AI" : "收起笔记与 AI"}
+              aria-expanded={side !== "off"}
             >
               {side === "off" ? (
                 <>
                   <PanelRightOpen size={16} />
-                  辅助栏
+                  展开笔记与 AI
                 </>
               ) : (
                 <>
                   <PanelRightClose size={16} />
-                  收起
+                  收起笔记与 AI
                 </>
               )}
             </button>
@@ -1345,19 +1363,7 @@ export default function ReaderPage({
         </div>
       )}
 
-      {editing ? (
-        <ArticleEditor
-          key={article.id}
-          article={article}
-          onClose={() => setEditing(false)}
-          onSaved={async () => {
-            const updated = await repo.get(id);
-            if (updated) setArticle(updated);
-            await refreshNotes();
-            setEditing(false);
-          }}
-        />
-      ) : (
+      {
         <div className="reader-cols">
           {mode === "study" && blocks.length > 0 && (
             <aside className="para-rail" aria-label="段落锚点">
@@ -1385,7 +1391,10 @@ export default function ReaderPage({
                 <div className="reader-meta">
                   <span>{fmtDate(article.createdAt)} 录入</span>
                   <span className={"badge " + badgeCls}>{badgeLabel}</span>
-                  <span>{article.wordCount.toLocaleString()} 词</span>
+                  <span>
+                    {countCharactersHtml(article.content).toLocaleString()} 字 ·{" "}
+                    {article.wordCount.toLocaleString()} 词
+                  </span>
                   <button
                     className="meta-btn"
                     onClick={() => setSide("notes")}
@@ -1456,6 +1465,14 @@ export default function ReaderPage({
                 </button>
               </div>
 
+              <button
+                type="button"
+                className="reader-side-collapse"
+                onClick={toggleSide}
+                aria-label="收起笔记与 AI"
+              >
+                <PanelRightClose size={16} /> 收起侧栏
+              </button>
               <div className="rs-pane" hidden={side !== "notes"}>
                 {notes.length > 0 && (
                   <div className="rs-notes-head">
@@ -1607,7 +1624,7 @@ export default function ReaderPage({
             </aside>
           )}
         </div>
-      )}
+      }
 
       {sel && !composer && !saving && mode === "study" && !reanchor && (
         <SelectionToolbar

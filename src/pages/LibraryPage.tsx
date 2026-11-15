@@ -14,7 +14,11 @@ import type { Article } from "../types";
 import type { Folder } from "../db/repo";
 import { repo } from "../db";
 import { fmtDate } from "../fmt";
-import { blockTexts, ensureArticleHtml } from "../lib/html";
+import {
+  blockTexts,
+  countCharactersHtml,
+  ensureArticleHtml,
+} from "../lib/html";
 import { pickTextFile } from "../lib/fileio";
 import { saveDraft } from "../lib/drafts";
 import ArticleEditor from "./ArticleEditor";
@@ -216,6 +220,19 @@ export default function LibraryPage({
       </button>
     );
   }
+  if (editor)
+    return (
+      <ArticleEditor
+        key={editor.article?.id ?? "new"}
+        article={editor.article}
+        folderId={currentFolder}
+        onClose={() => setEditor(null)}
+        onSaved={async () => {
+          setEditor(null);
+          await load();
+        }}
+      />
+    );
   return (
     <div className="main-inner">
       <div className="page-head">
@@ -255,7 +272,10 @@ export default function LibraryPage({
           <div>
             <span className="eyebrow">接着上次的思考</span>
             <h2>{continued.title}</h2>
-            <p>{continued.wordCount} 词 · 已保留阅读位置</p>
+            <p>
+              {countCharactersHtml(continued.content).toLocaleString()} 字 ·{" "}
+              {continued.wordCount} 词 · 已保留阅读位置
+            </p>
           </div>
           <button className="btn" onClick={() => onOpen(continued.id)}>
             继续阅读 <ArrowRight size={16} />
@@ -449,6 +469,7 @@ export default function LibraryPage({
                     )}
                     <span className="row-meta">
                       {fmtDate(a.createdAt)} 录入 ·{" "}
+                      {countCharactersHtml(a.content).toLocaleString()} 字 ·{" "}
                       {a.wordCount.toLocaleString()} 词
                     </span>
                   </button>
@@ -514,18 +535,6 @@ export default function LibraryPage({
           )}
         </div>
       </div>
-      {editor && (
-        <ArticleEditor
-          key={editor.article?.id ?? "new"}
-          article={editor.article}
-          folderId={currentFolder}
-          onClose={() => setEditor(null)}
-          onSaved={async () => {
-            setEditor(null);
-            await load();
-          }}
-        />
-      )}
       {folderEditor !== undefined && (
         <Dialog
           title={folderEditor ? "管理文件夹" : "新建文件夹"}

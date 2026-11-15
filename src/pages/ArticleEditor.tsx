@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { Article } from "../types";
 import { repo } from "../db";
-import { blockTexts, ensureArticleHtml } from "../lib/html";
+import {
+  blockTexts,
+  countCharactersHtml,
+  ensureArticleHtml,
+} from "../lib/html";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { useLeaveGuard } from "../components/useLeaveGuard";
-import Dialog from "../components/Dialog";
 import RichEditor from "../components/RichEditor";
 
 export default function ArticleEditor({
@@ -111,74 +114,89 @@ export default function ArticleEditor({
   }
   return (
     <>
-      <Dialog
-        title={session.articleId ? "编辑文章" : "新建文章"}
-        onClose={() => void close()}
-        busy={saving}
-        wide
-      >
-        <div className="editor-state" role="status">
-          {draftError ||
-            (session.draft
-              ? "已恢复本机草稿"
-              : dirty
-                ? "草稿已保存在本机"
-                : "编辑正文与格式，保存后标注会一起更新")}
+      <div className="main-inner article-editor-page">
+        <div className="article-editor-head">
+          <div>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={saving}
+              onClick={() => void close()}
+            >
+              ← 返回
+            </button>
+            <h1 className="page-h2">
+              {session.articleId ? "编辑文章" : "新建文章"}
+            </h1>
+          </div>
+          <span className="article-editor-count" aria-live="polite">
+            正文 {countCharactersHtml(content).toLocaleString()} 字
+          </span>
         </div>
-        <div className="field">
-          <label htmlFor="art-title">标题</label>
-          <input
-            id="art-title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="留空自动取正文首段"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="art-subtitle">副标题（可选）</label>
-          <input
-            id="art-subtitle"
-            type="text"
-            value={subtitle}
-            onChange={(e) => setSubtitle(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label>正文</label>
-          <RichEditor initialHtml={content} onChange={setContent} />
-        </div>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button
-            className="btn"
-            disabled={saving}
-            onClick={() => void close()}
-          >
-            取消
-          </button>
-          {error.includes("编辑会话") && (
+        <div className="article-editor-body">
+          <div className="editor-state" role="status">
+            {draftError ||
+              (session.draft
+                ? "已恢复本机草稿"
+                : dirty
+                  ? "草稿已保存在本机"
+                  : "编辑正文与格式，保存后标注会一起更新")}
+          </div>
+          <div className="field">
+            <label htmlFor="art-title">标题</label>
+            <input
+              id="art-title"
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="留空自动取正文首段"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="art-subtitle">副标题（可选）</label>
+            <input
+              id="art-subtitle"
+              type="text"
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label>正文</label>
+            <RichEditor initialHtml={content} onChange={setContent} />
+          </div>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="modal-actions">
             <button
               className="btn"
               disabled={saving}
-              onClick={() => void save(true)}
+              onClick={() => void close()}
             >
-              保存为新文章
+              取消
             </button>
-          )}
-          <button
-            className="btn btn-primary"
-            disabled={saving}
-            onClick={() => void save()}
-          >
-            {saving ? "保存中…" : "保存文章"}
-          </button>
+            {error.includes("编辑会话") && (
+              <button
+                className="btn"
+                disabled={saving}
+                onClick={() => void save(true)}
+              >
+                保存为新文章
+              </button>
+            )}
+            <button
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void save()}
+            >
+              {saving ? "保存中…" : "保存文章"}
+            </button>
+          </div>
         </div>
-      </Dialog>
+      </div>
       {leave.dialog}
     </>
   );

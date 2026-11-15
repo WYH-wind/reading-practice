@@ -147,3 +147,10 @@ export function countWordsHtml(content: string): number {
   return blockTexts(content).join(" ").trim().split(/\s+/).filter(Boolean)
     .length;
 }
+
+/** 正文字数：忽略空白、计入标点；按 Unicode 码点统计。 */
+export function countCharactersHtml(content: string): number {
+  return Array.from(blockTexts(content).join("")).filter(
+    (character) => !/\s/u.test(character),
+  ).length;
+}
