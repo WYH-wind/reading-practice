@@ -139,3 +139,31 @@ export function paraLabels(texts: string[]): string[] {
   }
   return fallback();
 }
+
+/** Compact consecutive short Chinese blocks for navigation only; source blocks stay intact. */
+export function paragraphNavigationGroups(
+  blocks: { tag: string; text: string }[],
+): number[][] {
+  const groups: number[][] = [];
+  let length = 0;
+  let canAppend = false;
+  blocks.forEach((block, index) => {
+    const text = block.text.trim();
+    const chinese = (text.match(/[\u3400-\u9fff]/g) ?? []).length;
+    const compact =
+      block.tag === "p" &&
+      chinese >= 4 &&
+      chinese * 2 >= text.length &&
+      text.length <= 80 &&
+      !/^(?:[（(]?[0-9]+[）).、]|[一二三四五六七八九十]+[、.）])/.test(text);
+    if (compact && canAppend && length < 120) {
+      groups[groups.length - 1].push(index);
+      length += text.length;
+    } else {
+      groups.push([index]);
+      length = text.length;
+    }
+    canAppend = compact;
+  });
+  return groups;
+}

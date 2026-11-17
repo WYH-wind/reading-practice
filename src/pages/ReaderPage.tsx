@@ -38,6 +38,7 @@ import {
   findRareRanges,
   makeRareChecker,
   paraLabels,
+  paragraphNavigationGroups,
 } from "../lib/highlight";
 import { aiConfigured } from "../lib/ai";
 import { useConfirm } from "../components/Confirm";
@@ -236,6 +237,22 @@ export default function ReaderPage({
   dueCount?: number;
 }) {
   const [article, setArticle] = useState<Article | null>(null);
+  const [folderNames, setFolderNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    void repo
+      .listFolders()
+      .then((folders) => {
+        if (active)
+          setFolderNames(
+            Object.fromEntries(folders.map((f) => [f.id, f.name])),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
@@ -353,6 +370,18 @@ export default function ReaderPage({
   const paras = useMemo(() => blocks.map((b) => b.text), [blocks]);
   // 段落锚点序号跟随文章自带标号（A/B/C… 或 1/2/3…，v1.5.1）
   const labels = useMemo(() => paraLabels(paras), [paras]);
+  const [compactParagraphs, setCompactParagraphs] = useState(true);
+  const paragraphGroups = useMemo(
+    () =>
+      compactParagraphs
+        ? paragraphNavigationGroups(blocks)
+        : blocks.map((_, i) => [i]),
+    [blocks, compactParagraphs],
+  );
+  const hasGroupedParagraphs = useMemo(
+    () => paragraphNavigationGroups(blocks).some((group) => group.length > 1),
+    [blocks],
+  );
 
   useEffect(() => {
     localStorage.setItem(modeKey, mode);
@@ -1435,17 +1464,39 @@ export default function ReaderPage({
         <div className="reader-cols">
           {mode === "study" && blocks.length > 0 && (
             <aside className="para-rail" aria-label="段落锚点">
+              {hasGroupedParagraphs && (
+                <button
+                  className="pr-toggle"
+                  onClick={() => setCompactParagraphs((v) => !v)}
+                  title={
+                    compactParagraphs ? "显示全部换行" : "合并中文短段索引"
+                  }
+                  aria-label={
+                    compactParagraphs ? "显示全部换行" : "合并中文短段索引"
+                  }
+                >
+                  {compactParagraphs ? "+" : "−"}
+                </button>
+              )}
               <div className="pr-list">
-                {blocks.map((b, i) => (
-                  <button
-                    key={i}
-                    className={"pr-item" + (b.tag !== "p" ? " pr-heading" : "")}
-                    onClick={() => scrollToPara(i)}
-                    title={b.text.slice(0, 60) || "（空段落）"}
-                  >
-                    {labels[i] ?? i + 1}
-                  </button>
-                ))}
+                {paragraphGroups.map((group, groupIndex) => {
+                  const i = group[0],
+                    b = blocks[i];
+                  return (
+                    <button
+                      key={i}
+                      className={
+                        "pr-item" + (b.tag !== "p" ? " pr-heading" : "")
+                      }
+                      onClick={() => scrollToPara(i)}
+                      title={b.text.slice(0, 60) || "（空段落）"}
+                    >
+                      {paragraphGroups.length === blocks.length
+                        ? (labels[i] ?? i + 1)
+                        : groupIndex + 1}
+                    </button>
+                  );
+                })}
               </div>
             </aside>
           )}
@@ -1458,6 +1509,9 @@ export default function ReaderPage({
                 )}
                 <div className="reader-meta">
                   <span>{fmtDate(article.createdAt)} 录入</span>
+                  {article.folderId && folderNames[article.folderId] && (
+                    <span>{folderNames[article.folderId]}</span>
+                  )}
                   <span className={"badge " + badgeCls}>{badgeLabel}</span>
                   <span>
                     {countCharactersHtml(article.content).toLocaleString()} 字 ·{" "}

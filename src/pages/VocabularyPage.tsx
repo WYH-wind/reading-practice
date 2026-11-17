@@ -159,6 +159,20 @@ export default function VocabularyPage({
           ))}
         </div>
         <span className="spacer" />
+        {visible.length > 0 && (
+          <button
+            className="btn"
+            onClick={() =>
+              setChecked(
+                checked.length === visible.length
+                  ? []
+                  : visible.map((v) => v.id),
+              )
+            }
+          >
+            {checked.length === visible.length ? "取消全选" : "全选"}
+          </button>
+        )}
         <select
           aria-label="词汇排序"
           value={sort}

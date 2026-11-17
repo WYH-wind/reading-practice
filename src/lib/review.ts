@@ -14,7 +14,9 @@ import type { ReviewRating } from "../db/repo";
  * 同词再做笔记自动复活已有卡片（schedule 连续性保留）。
  */
 
-const scheduler = fsrs(generatorParameters());
+const scheduler = fsrs(
+  generatorParameters({ learning_steps: ["10m"], relearning_steps: ["10m"] }),
+);
 
 export const RATING_LABEL: Record<ReviewRating, string> = {
   1: "忘记",
@@ -159,7 +161,6 @@ export function byDueOrder(
 
 export const RATING_VALUES: ReviewRating[] = [
   Rating.Again,
-  Rating.Hard,
   Rating.Good,
   Rating.Easy,
 ] as ReviewRating[];

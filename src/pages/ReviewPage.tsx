@@ -200,9 +200,9 @@ export default function ReviewPage({
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         setRevealed(true);
-      } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
+      } else if (revealed && ["1", "2", "3"].includes(e.key)) {
         e.preventDefault();
-        void rateRef.current(Number(e.key) as ReviewRating);
+        void rateRef.current(RATING_VALUES[Number(e.key) - 1]);
       }
     }
     document.addEventListener("keydown", key);
@@ -400,7 +400,7 @@ export default function ReviewPage({
                   </div>
                 )}
                 <div className="rating-row">
-                  {RATING_VALUES.map((r) => (
+                  {RATING_VALUES.map((r, index) => (
                     <button
                       key={r}
                       className={"rate-btn rate-" + r}
@@ -408,7 +408,7 @@ export default function ReviewPage({
                       onClick={() => void rate(r)}
                     >
                       <span>
-                        {r} · {RATING_LABEL[r]}
+                        {index + 1} · {RATING_LABEL[r]}
                       </span>
                       <span className="rate-next">
                         {previewInterval(current.fsrsCard, r, new Date(clock))}

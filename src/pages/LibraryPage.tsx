@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
+  X,
 } from "lucide-react";
 import type { Article } from "../types";
 import type { Folder } from "../db/repo";
@@ -83,7 +84,8 @@ export default function LibraryPage({
     [busy, setBusy] = useState(false),
     [checked, setChecked] = useState<string[]>([]),
     [batchMode, setBatchMode] = useState(false),
-    [limit, setLimit] = useState(100);
+    [limit, setLimit] = useState(100),
+    [dismissedContinue, setDismissedContinue] = useState(false);
   const request = useRef(0),
     { confirm, dialog } = useConfirm();
   const load = useCallback(async () => {
@@ -277,25 +279,36 @@ export default function LibraryPage({
           </button>
         </div>
       )}
-      {continued && !prefs.query && prefs.folder === "all" && (
-        <div className="continue-reading">
-          <div>
-            <span className="eyebrow">接着上次的思考</span>
-            <h2>{continued.title}</h2>
-            <p>
-              {countCharactersHtml(continued.content).toLocaleString()} 字 ·{" "}
-              {continued.wordCount} 词 · 已保留阅读位置
-            </p>
+      {continued &&
+        !dismissedContinue &&
+        !prefs.query &&
+        prefs.folder === "all" && (
+          <div className="continue-reading">
+            <button
+              className="continue-close"
+              aria-label="关闭继续阅读"
+              onClick={() => setDismissedContinue(true)}
+            >
+              <X size={18} />
+            </button>
+            <div>
+              <span className="eyebrow">接着上次的思考</span>
+              <h2>{continued.title}</h2>
+              <p>
+                {countCharactersHtml(continued.content).toLocaleString()} 字 ·{" "}
+                {continued.wordCount} 词 · 已保留阅读位置
+              </p>
+            </div>
+            <button className="btn" onClick={() => onOpen(continued.id)}>
+              继续阅读 <ArrowRight size={16} />
+            </button>
           </div>
-          <button className="btn" onClick={() => onOpen(continued.id)}>
-            继续阅读 <ArrowRight size={16} />
-          </button>
-        </div>
-      )}
+        )}
       <div className="lib-layout">
         <aside className="folder-side" aria-label="文章文件夹">
           <details className="folder-group" open>
             <summary className="fs-head">文件夹</summary>
+            <p className="folder-drag-hint">拖动文章到文件夹可更换分类</p>
             <div className="folder-contents">
               {folderButton("all", "全部文章", articles.length)}
               {folderButton(
@@ -400,6 +413,20 @@ export default function LibraryPage({
             >
               {batchMode ? "完成批量管理" : "批量管理"}
             </button>
+            {batchMode && filtered.length > 0 && (
+              <button
+                className="btn"
+                onClick={() =>
+                  setChecked(
+                    checked.length === filtered.length
+                      ? []
+                      : filtered.map((a) => a.id),
+                  )
+                }
+              >
+                {checked.length === filtered.length ? "取消全选" : "全选"}
+              </button>
+            )}
             <span className="list-count">{filtered.length} 篇匹配</span>
           </div>
           {!!checked.length && (
@@ -488,6 +515,7 @@ export default function LibraryPage({
                   className="row article-row"
                   key={a.id}
                   draggable
+                  title="拖动到左侧文件夹更换分类"
                   onDragStart={(e) => {
                     e.dataTransfer.setData(
                       "application/x-reading-article",
@@ -519,6 +547,13 @@ export default function LibraryPage({
                       {fmtDate(a.createdAt)} 录入 ·{" "}
                       {countCharactersHtml(a.content).toLocaleString()} 字 ·{" "}
                       {a.wordCount.toLocaleString()} 词
+                      {a.folderId &&
+                        folders.find((f) => f.id === a.folderId) && (
+                          <>
+                            {" "}
+                            · {folders.find((f) => f.id === a.folderId)?.name}
+                          </>
+                        )}
                     </span>
                   </button>
                   <span className={"badge badge-" + a.status}>
@@ -559,7 +594,7 @@ export default function LibraryPage({
                             void move([a.id], null);
                           }}
                         >
-                          移入未分类
+                          未分类
                         </button>
                         {folders.map((f) => (
                           <button
@@ -571,7 +606,7 @@ export default function LibraryPage({
                               void move([a.id], f.id);
                             }}
                           >
-                            移入 {f.name}
+                            {f.name}
                           </button>
                         ))}
                       </div>
@@ -640,7 +675,7 @@ export default function LibraryPage({
                   void (async () => {
                     if (
                       await confirm(
-                        "删除文件夹后，文章会移入未分类，不会删除文章。",
+                        "删除文件夹后，文章会未分类，不会删除文章。",
                         "删除文件夹",
                       )
                     )

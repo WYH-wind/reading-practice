@@ -95,7 +95,7 @@ check(
 
 // 7. 预览文案 + 评分键完整
 check("预览文案精确到分钟", previewInterval(null, 1, now).includes("分钟"));
-check("评分键 = 1..4", RATING_VALUES.join(",") === "1,2,3,4");
+check("评分选项 = 忘记、良好、简单", RATING_VALUES.join(",") === "1,3,4");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
