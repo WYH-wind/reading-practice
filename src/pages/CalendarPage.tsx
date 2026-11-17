@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityDay } from "../db/repo";
 import { repo } from "../db";
+import { useLeaveGuard } from "../components/useLeaveGuard";
+import { useConfirm } from "../components/Confirm";
 import CalendarDatePicker from "../components/CalendarDatePicker";
 import {
   ENTRIES_KEY,
@@ -102,7 +104,9 @@ export default function CalendarPage() {
       setEntries(loadCalendarEntries());
       setStorageReady(true);
     } catch {
-      setStorageError("读取日历记录失败，原有数据未修改，请检查本地存储。");
+      setStorageError(
+        "读取日历记录失败，原有数据未修改。请先在设置中导出完整备份，或从保护点恢复；在问题解决前无法修改日历。",
+      );
     }
   }, []);
 
@@ -118,10 +122,28 @@ export default function CalendarPage() {
     }
   }
 
-  function submitEntry(e: React.FormEvent) {
-    e.preventDefault();
+  const original = editingId
+    ? entries.find((entry) => entry.id === editingId)
+    : undefined;
+  const dirty =
+    entryText !== (original?.text ?? "") ||
+    isCountdown !== (original?.countdown ?? false);
+  const acting = useRef(false);
+  function clearForm() {
+    setEntryText("");
+    setIsCountdown(false);
+    setEditingId(null);
+  }
+  async function saveEntry(): Promise<boolean> {
     const text = entryText.trim();
-    if (!text || !storageReady) return;
+    if (!text || !storageReady) {
+      setStorageError(
+        !storageReady
+          ? "日历数据未能读取，无法保存。"
+          : "请填写记录内容后保存。",
+      );
+      return false;
+    }
     const item = {
       id: editingId ?? crypto.randomUUID(),
       text,
@@ -131,29 +153,40 @@ export default function CalendarPage() {
     const next = editingId
       ? entries.map((entry) => (entry.id === editingId ? item : entry))
       : [...entries, item];
-    if (saveEntries(next)) {
-      setEntryText("");
-      setIsCountdown(false);
-      setEditingId(null);
-    }
-  }
-
-  function selectDate(date: string): boolean {
-    if (date === selectedDate) return true;
-    if (
-      entryText.trim() &&
-      !window.confirm("切换日期会放弃尚未保存的内容，继续吗？")
-    )
-      return false;
-    setSelectedDate(date);
-    setEditingId(null);
-    setEntryText("");
-    setIsCountdown(false);
+    if (!saveEntries(next)) return false;
+    clearForm();
     return true;
   }
-
-  function jumpToDate(date: string): boolean {
-    if (!date || !selectDate(date)) return false;
+  const leave = useLeaveGuard(dirty, saveEntry, clearForm);
+  const deletion = useConfirm();
+  async function guarded(action: () => void) {
+    if (acting.current) return;
+    acting.current = true;
+    try {
+      if (await leave.check()) action();
+    } finally {
+      acting.current = false;
+    }
+  }
+  function submitEntry(e: React.FormEvent) {
+    e.preventDefault();
+    void saveEntry();
+  }
+  async function selectDate(date: string): Promise<boolean> {
+    if (date === selectedDate) return true;
+    if (acting.current) return false;
+    acting.current = true;
+    try {
+      if (!(await leave.check())) return false;
+      setSelectedDate(date);
+      clearForm();
+      return true;
+    } finally {
+      acting.current = false;
+    }
+  }
+  async function jumpToDate(date: string): Promise<boolean> {
+    if (!date || !(await selectDate(date))) return false;
     const [year, month] = date.split("-").map(Number);
     setView({ year, month: month - 1 });
     return true;
@@ -229,6 +262,8 @@ export default function CalendarPage() {
 
   return (
     <div className="main-inner">
+      {leave.dialog}
+      {deletion.dialog}
       <h1 className="page-h2">学习日历</h1>
       <p className="page-sub">
         {loading ? (
@@ -320,11 +355,11 @@ export default function CalendarPage() {
                         : "")
                     }
                     aria-pressed={selectedDate === dateKey}
-                    onClick={() => selectDate(dateKey)}
+                    onClick={() => void selectDate(dateKey)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        selectDate(dateKey);
+                        void selectDate(dateKey);
                       }
                     }}
                     onFocus={(e) => showTip(e, dateKey, day)}
@@ -365,7 +400,11 @@ export default function CalendarPage() {
         </div>
 
         <aside className="cal-side" aria-label="日历详情">
-          <section className="cal-stat-card cal-diary">
+          <details
+            className="cal-stat-card cal-diary"
+            open={dirty || undefined}
+          >
+            <summary>文字记录与倒计时</summary>
             <h3>
               随手记 · {selectedDate}
               {selectedDate === today ? "（今天）" : ""}
@@ -410,11 +449,7 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     className="btn btn-ghost"
-                    onClick={() => {
-                      setEditingId(null);
-                      setEntryText("");
-                      setIsCountdown(false);
-                    }}
+                    onClick={() => void guarded(clearForm)}
                   >
                     取消
                   </button>
@@ -439,9 +474,12 @@ export default function CalendarPage() {
                         type="button"
                         className="btn btn-ghost"
                         onClick={() => {
-                          setEditingId(entry.id);
-                          setEntryText(entry.text);
-                          setIsCountdown(entry.countdown);
+                          if (editingId === entry.id) return;
+                          void guarded(() => {
+                            setEditingId(entry.id);
+                            setEntryText(entry.text);
+                            setIsCountdown(entry.countdown);
+                          });
                         }}
                       >
                         编辑
@@ -450,17 +488,30 @@ export default function CalendarPage() {
                         type="button"
                         className="btn btn-ghost"
                         onClick={() => {
-                          if (
-                            window.confirm("删除这条记录？") &&
-                            saveEntries(
-                              entries.filter((item) => item.id !== entry.id),
-                            ) &&
-                            editingId === entry.id
-                          ) {
-                            setEditingId(null);
-                            setEntryText("");
-                            setIsCountdown(false);
-                          }
+                          void (async () => {
+                            if (acting.current) return;
+                            acting.current = true;
+                            try {
+                              if (
+                                editingId === entry.id &&
+                                !(await leave.check())
+                              )
+                                return;
+                              if (!(await deletion.confirm("删除这条记录？")))
+                                return;
+                              if (
+                                saveEntries(
+                                  entries.filter(
+                                    (item) => item.id !== entry.id,
+                                  ),
+                                ) &&
+                                editingId === entry.id
+                              )
+                                clearForm();
+                            } finally {
+                              acting.current = false;
+                            }
+                          })();
                         }}
                       >
                         删除
@@ -496,7 +547,7 @@ export default function CalendarPage() {
                   ))}
               </div>
             )}
-          </section>
+          </details>
           <div className="cal-stat-card">
             <h3>{selectedDate}</h3>
             <p>

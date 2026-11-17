@@ -30,26 +30,61 @@ export async function exportBackup(repo: AppRepo): Promise<BackupData> {
 export function restoreClientData(data: BackupData, mode: ImportMode) {
   if (!data.clientData) return;
   const before = captureClientData();
+  const changes = new Map<string, string | null>();
+  const remember = (key: string) => {
+    if (!changes.has(key)) changes.set(key, localStorage.getItem(key));
+  };
   try {
-    if (mode === "overwrite")
-      for (const key of Object.keys(before)) localStorage.removeItem(key);
-    for (const [key, value] of Object.entries(data.clientData))
+    if (mode === "overwrite") {
+      for (const key of Object.keys(before)) {
+        remember(key);
+        localStorage.removeItem(key);
+      }
+    }
+    for (const [key, value] of Object.entries(data.clientData)) {
       if (
         allowedClientKey(key) &&
         (mode !== "merge" || localStorage.getItem(key) === null)
-      )
+      ) {
+        remember(key);
         localStorage.setItem(key, value);
+      }
+    }
   } catch (e) {
-    for (const key of Object.keys(captureClientData()))
-      localStorage.removeItem(key);
-    for (const [key, value] of Object.entries(before))
-      localStorage.setItem(key, value);
+    let rollbackError: unknown;
+    for (const [key, value] of [...changes].reverse()) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch (error) {
+        rollbackError ??= error;
+      }
+    }
+    if (rollbackError) {
+      throw new Error(
+        "学习数据已恢复，但本机偏好/对话写入失败，客户端回滚也失败。请停止操作，保留外部备份和恢复前保护点，在设置的自动快照或浏览器恢复点中查找保护点。错误：" +
+          String(e) +
+          "；回滚错误：" +
+          String(rollbackError),
+      );
+    }
     throw new Error(
-      "学习数据已恢复，但本机偏好/对话写入失败，请保留备份并清理存储空间后重试：" +
+      "学习数据已恢复，但本机偏好/对话写入失败；客户端数据已回滚。请保留备份，检查空间后重新预览；恢复前保护点可在设置中查找：" +
         String(e),
     );
   }
   window.dispatchEvent(new Event("rp-settings"));
+}
+/** Create a protection point before changing either storage. */
+export async function restoreBackup(
+  repo: AppRepo,
+  data: BackupData,
+  mode: ImportMode,
+) {
+  await manualSnapshot(repo, true);
+  const report = await repo.importAll(data, mode);
+  restoreClientData(data, mode);
+  return report;
 }
 async function invoke<T>(
   cmd: string,

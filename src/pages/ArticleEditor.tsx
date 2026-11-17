@@ -19,7 +19,7 @@ export default function ArticleEditor({
   article: Article | null;
   folderId?: string | null;
   onClose: () => void;
-  onSaved: () => void | Promise<void>;
+  onSaved: (id: string, readAfterSave: boolean) => void | Promise<void>;
 }) {
   // The identity and base revision are captured once; changing parent props cannot redirect this save.
   const [session] = useState(() => {
@@ -68,7 +68,7 @@ export default function ArticleEditor({
       setDraftError("本机草稿空间不足，请及时保存文章");
     }
   }, [title, subtitle, content, dirty, session]);
-  async function save(asCopy = false): Promise<boolean> {
+  async function save(asCopy = false, readAfterSave = false): Promise<boolean> {
     if (lock.current) return false;
     if (!blockTexts(ensureArticleHtml(content)).join("").trim()) {
       setError("正文不能为空");
@@ -84,18 +84,21 @@ export default function ArticleEditor({
         subtitle,
         content: ensureArticleHtml(content),
       };
-      if (session.articleId && !asCopy)
-        await repo.update(session.articleId, {
+      let savedId = session.articleId;
+      if (savedId && !asCopy)
+        await repo.update(savedId, {
           ...input,
           expectedRevision: session.baseRevision,
         });
       else
-        await repo.create({
-          ...input,
-          folderId: folderId ?? article?.folderId ?? null,
-        });
+        savedId = (
+          await repo.create({
+            ...input,
+            folderId: folderId ?? article?.folderId ?? null,
+          })
+        ).id;
       clearDraft(session.articleId);
-      await onSaved();
+      await onSaved(savedId, readAfterSave);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -188,11 +191,18 @@ export default function ArticleEditor({
               </button>
             )}
             <button
-              className="btn btn-primary"
+              className="btn"
               disabled={saving}
               onClick={() => void save()}
             >
               {saving ? "保存中…" : "保存文章"}
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void save(false, true)}
+            >
+              保存并阅读
             </button>
           </div>
         </div>

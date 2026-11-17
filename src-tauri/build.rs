@@ -4,6 +4,7 @@ fn main() {
             "store_load",
             "store_commit",
             "save_text_dialog",
+            "save_binary_dialog",
             "read_text_dialog",
             "snapshot_backup",
             "list_backups",

@@ -7,7 +7,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
 interface Props {
   value: string;
   today: string;
-  onSelect: (date: string) => boolean;
+  onSelect: (date: string) => boolean | Promise<boolean>;
 }
 
 export default function CalendarDatePicker({ value, today, onSelect }: Props) {
@@ -61,8 +61,8 @@ export default function CalendarDatePicker({ value, today, onSelect }: Props) {
       setYearText(String(nextYear));
     } else setYearText(String(year));
   }
-  function choose(date: string) {
-    if (onSelect(date)) {
+  async function choose(date: string) {
+    if (await onSelect(date)) {
       setOpen(false);
       trigger.current?.focus();
     }

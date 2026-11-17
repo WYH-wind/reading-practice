@@ -71,6 +71,36 @@ pub async fn save_text_dialog(
     .await
     .map_err(|e| e.to_string())?
 }
+#[tauri::command]
+pub async fn save_binary_dialog(
+    app: tauri::AppHandle,
+    default_name: String,
+    contents: Vec<u8>,
+) -> Result<bool, String> {
+    if default_name.contains(['/', '\\'])
+        || default_name.len() > 180
+        || contents.len() > 50 * 1024 * 1024
+    {
+        return Err("文件名称或大小不符合要求".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        match app
+            .dialog()
+            .file()
+            .set_file_name(&default_name)
+            .blocking_save_file()
+        {
+            None => Ok(false),
+            Some(p) => {
+                let path = p.into_path().map_err(|e| e.to_string())?;
+                atomic_write(&path, &contents)?;
+                Ok(true)
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 #[derive(serde::Serialize)]
 pub struct Picked {
     name: String,

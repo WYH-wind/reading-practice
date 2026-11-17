@@ -248,6 +248,7 @@ pub fn run() {
             store::store_load,
             store::store_commit,
             desktop::save_text_dialog,
+            desktop::save_binary_dialog,
             desktop::read_text_dialog,
             desktop::snapshot_backup,
             desktop::list_backups,

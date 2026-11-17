@@ -61,3 +61,29 @@ export async function pickTextFile(
     input.click();
   });
 }
+
+export async function saveBinaryFile(
+  defaultName: string,
+  contents: Uint8Array,
+  mime: string,
+): Promise<SaveResult> {
+  if (contents.byteLength > 50 * 1024 * 1024)
+    throw new Error("导出文件超过 50MB，请缩短文章或选择其他格式。");
+  if (isTauri) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return (await invoke<boolean>("save_binary_dialog", {
+      defaultName,
+      contents: Array.from(contents),
+    }))
+      ? "saved"
+      : "cancelled";
+  }
+  const blob = new Blob([new Uint8Array(contents)], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = defaultName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return "saved";
+}

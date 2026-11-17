@@ -21,6 +21,7 @@ for (const key of [
   "HTMLElement",
   "Element",
   "Node",
+  "NodeFilter",
   "Text",
   "Document",
   "DOMParser",
@@ -37,6 +38,11 @@ for (const key of [
     writable: true,
   });
 }
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+Object.defineProperty(globalThis, "CSS", {
+  value: { escape: (value: string) => value },
+  configurable: true,
+});
 Object.defineProperty(globalThis, "navigator", {
   value: dom.window.navigator,
   configurable: true,
@@ -360,4 +366,342 @@ test("[UI-09] 目录保存错误必须出现在当前弹窗内并保留名称输
       .value,
     "ui-folder-A",
   );
+});
+
+test("文章阅读页只开放 Markdown 正文导出", async () => {
+  const { default: ReaderPage } = await import("../src/pages/ReaderPage.tsx");
+  const article = await repo.create({
+    title: "导出测试",
+    subtitle: "",
+    content: "测试正文",
+  });
+  render(
+    <ReaderPage
+      id={article.id}
+      onBack={() => {}}
+      onNavigate={() => {}}
+      onOpenSettings={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByText("更多"));
+  fireEvent.click(await screen.findByRole("button", { name: "导出文章" }));
+  assert.equal(screen.queryByRole("button", { name: "Word · .docx" }), null);
+  assert.equal(screen.queryByRole("button", { name: "PDF · .pdf" }), null);
+  assert.equal(screen.queryByRole("button", { name: "图片 · .png" }), null);
+  assert.ok(screen.getByRole("button", { name: "Markdown · .md" }));
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  fireEvent.click(screen.getByText("更多"));
+  fireEvent.click(screen.getByRole("button", { name: "历史" }));
+  assert.ok(await screen.findByRole("dialog", { name: "文章修订历史" }));
+});
+
+test("日历仅改倒计时也保护草稿，切换编辑不会覆盖输入", async () => {
+  localStorage.setItem(
+    "reading-practice.calendar.entries",
+    JSON.stringify([
+      {
+        id: "one",
+        date: new Date().toLocaleDateString("sv-SE"),
+        text: "第一条",
+        countdown: false,
+      },
+      {
+        id: "two",
+        date: new Date().toLocaleDateString("sv-SE"),
+        text: "第二条",
+        countdown: false,
+      },
+    ]),
+  );
+  const { default: CalendarPage } =
+    await import("../src/pages/CalendarPage.tsx");
+  render(<CalendarPage />);
+  fireEvent.click(screen.getByText("文字记录与倒计时"));
+  await screen.findByText("第一条");
+  fireEvent.click(screen.getAllByRole("button", { name: "编辑" })[0]);
+  await screen.findByLabelText("编辑记录");
+  fireEvent.click(screen.getByRole("checkbox", { name: "显示倒计时" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "编辑" })[1]);
+  fireEvent.click(await screen.findByRole("button", { name: "继续编辑" }));
+  assert.equal(
+    (screen.getByLabelText("编辑记录") as HTMLTextAreaElement).value,
+    "第一条",
+  );
+  assert.equal(
+    (screen.getByRole("checkbox", { name: "显示倒计时" }) as HTMLInputElement)
+      .checked,
+    true,
+  );
+  await waitFor(() =>
+    assert.equal(screen.queryByRole("button", { name: "继续编辑" }), null),
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "编辑" })[1]);
+  fireEvent.click(await screen.findByRole("button", { name: "保存后离开" }));
+  await waitFor(() =>
+    assert.equal(
+      (screen.getByLabelText("编辑记录") as HTMLTextAreaElement).value,
+      "第二条",
+    ),
+  );
+  assert.equal(
+    JSON.parse(localStorage.getItem("reading-practice.calendar.entries")!)[0]
+      .countdown,
+    true,
+  );
+  localStorage.removeItem("reading-practice.calendar.entries");
+});
+
+test("日历清空已有文本后离开，校验失败时保留输入和记录", async () => {
+  const key = "reading-practice.calendar.entries";
+  const original = JSON.stringify([
+    {
+      id: "one",
+      date: new Date().toLocaleDateString("sv-SE"),
+      text: "原记录",
+      countdown: false,
+    },
+  ]);
+  localStorage.setItem(key, original);
+  const { default: CalendarPage } =
+    await import("../src/pages/CalendarPage.tsx");
+  render(<CalendarPage />);
+  fireEvent.click(screen.getByText("文字记录与倒计时"));
+  await screen.findByText("原记录");
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  const input = (await screen.findByLabelText(
+    "编辑记录",
+  )) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "" } });
+  let moved = false;
+  const pending = navigateSafely(() => {
+    moved = true;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "保存后离开" }));
+  await pending;
+  assert.equal(moved, false);
+  assert.equal(input.value, "");
+  assert.equal(localStorage.getItem(key), original);
+  assert.ok(await screen.findByText("请填写记录内容后保存。"));
+  localStorage.removeItem(key);
+});
+
+test("日历保存失败时不得切换日期并保留输入", async () => {
+  const key = "reading-practice.calendar.entries";
+  localStorage.removeItem(key);
+  const { default: CalendarPage } =
+    await import("../src/pages/CalendarPage.tsx");
+  render(<CalendarPage />);
+  fireEvent.click(screen.getByText("文字记录与倒计时"));
+  const input = (await screen.findByLabelText(
+    "添加记录",
+  )) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "未保存内容" } });
+  const proto = Object.getPrototypeOf(localStorage),
+    original = proto.setItem;
+  proto.setItem = function (k: string, v: string) {
+    if (k === key) throw new Error("quota");
+    return original.call(this, k, v);
+  };
+  try {
+    const day = screen
+      .getAllByRole("button", { name: /学习活动/ })
+      .find((el) => el.getAttribute("aria-pressed") === "false")!;
+    fireEvent.click(day);
+    fireEvent.click(await screen.findByRole("button", { name: "保存后离开" }));
+    await screen.findByText(
+      "保存失败，请检查本地存储空间。输入内容仍保留在页面中。",
+    );
+    assert.equal(input.value, "未保存内容");
+    assert.equal(day.getAttribute("aria-pressed"), "false");
+    assert.equal(localStorage.getItem(key), null);
+  } finally {
+    proto.setItem = original;
+  }
+});
+
+test("从词汇出处打开文章后返回词汇，而非文章库", async () => {
+  const article = await repo.create({
+    title: "来源返回测试",
+    subtitle: "",
+    content: "navigationfixture text",
+  });
+  await repo.createNote({
+    articleId: article.id,
+    paragraphIndex: 0,
+    startOffset: 0,
+    endOffset: 17,
+    selectedText: "navigationfixture",
+    noteText: "导航测试词",
+    style: "underline",
+    quotePrefix: "",
+    quoteSuffix: " text",
+    collect: true,
+  });
+  const oldScroll = dom.window.HTMLElement.prototype.scrollTo;
+  dom.window.HTMLElement.prototype.scrollTo = function () {};
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ words: [], forms: {} }), {
+      headers: { "content-type": "application/json" },
+    });
+  try {
+    const { default: App } = await import("../src/App.tsx");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "学习" }));
+    fireEvent.click(await screen.findByRole("button", { name: "词汇" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^navigationfixture/ }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "定位原文" }));
+    fireEvent.click(await screen.findByRole("button", { name: /返回词汇/ }));
+    await screen.findByRole("heading", { name: "词汇库" });
+    assert.equal(
+      screen.getByRole("button", { name: "词汇" }).getAttribute("aria-current"),
+      "page",
+    );
+  } finally {
+    cleanup();
+    dom.window.HTMLElement.prototype.scrollTo = oldScroll;
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("保存并阅读使用已保存文章的身份，保存失败不跳转", async () => {
+  const article = await repo.create({
+    title: "保存阅读测试",
+    subtitle: "",
+    content: "可阅读正文",
+  });
+  let opened: { id: string; read: boolean } | null = null;
+  const update = repo.update;
+  render(
+    <ArticleEditor
+      article={article}
+      onClose={() => {}}
+      onSaved={(id, read) => {
+        opened = { id, read };
+      }}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("标题"), {
+    target: { value: "修改后" },
+  });
+  repo.update = async () => {
+    throw new Error("保存失败 fixture");
+  };
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "保存并阅读" }));
+    await screen.findByText("保存失败 fixture");
+    assert.equal(opened, null);
+    assert.equal(
+      (screen.getByLabelText("标题") as HTMLInputElement).value,
+      "修改后",
+    );
+  } finally {
+    repo.update = update;
+  }
+  fireEvent.click(screen.getByRole("button", { name: "保存并阅读" }));
+  await waitFor(() => assert.deepEqual(opened, { id: article.id, read: true }));
+  assert.equal((await repo.get(article.id))?.title, "修改后");
+});
+
+test("文章列表保存并阅读后直接打开刚才保存的文章", async () => {
+  const article = await repo.create({
+    title: "列表保存阅读",
+    subtitle: "",
+    content: "正文测试",
+  });
+  const oldScroll = dom.window.HTMLElement.prototype.scrollTo;
+  dom.window.HTMLElement.prototype.scrollTo = function () {};
+  try {
+    const { default: App } = await import("../src/App.tsx");
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "编辑文章列表保存阅读" }),
+    );
+    fireEvent.change(screen.getByLabelText("标题"), {
+      target: { value: "列表保存阅读完成" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存并阅读" }));
+    await screen.findByRole("heading", { name: "列表保存阅读完成" });
+    assert.ok(screen.getByRole("button", { name: /返回文章/ }));
+    assert.equal((await repo.get(article.id))?.title, "列表保存阅读完成");
+    assert.equal(screen.queryByRole("button", { name: "继续编辑" }), null);
+  } finally {
+    cleanup();
+    dom.window.HTMLElement.prototype.scrollTo = oldScroll;
+  }
+});
+
+test("文章库按需展开筛选、批量管理和文件夹", async () => {
+  const a = await repo.create({
+    title: "界面整理测试",
+    subtitle: "",
+    content: "测试正文",
+  });
+  const { default: LibraryPage } = await import("../src/pages/LibraryPage.tsx");
+  localStorage.removeItem("reading-practice.library");
+  render(<LibraryPage onOpen={() => {}} dueCount={0} onGoReview={() => {}} />);
+  await screen.findByRole("button", { name: "编辑文章界面整理测试" });
+  assert.equal(
+    !!screen.queryByRole("checkbox", { name: "选择文章界面整理测试" }),
+    false,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "批量管理" }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "选择文章界面整理测试" }),
+  );
+  assert.ok(screen.getByText("已选 1 篇"));
+  fireEvent.click(screen.getByRole("button", { name: "完成批量管理" }));
+  assert.equal(!!screen.queryByText("已选 1 篇"), false);
+  fireEvent.click(screen.getByText("筛选与排序"));
+  fireEvent.change(screen.getByLabelText("文章排序"), {
+    target: { value: "title" },
+  });
+  assert.ok(screen.getByText("筛选与排序 · 已调整"));
+  fireEvent.click(screen.getByText("文件夹"));
+  assert.equal(screen.getByText("文件夹").closest("details")?.open, false);
+  fireEvent.click(screen.getByText("文件夹"));
+  assert.equal(screen.getByText("文件夹").closest("details")?.open, true);
+  const menu = screen
+    .getByLabelText("更多操作界面整理测试")
+    .closest("details")!;
+  fireEvent.click(screen.getByLabelText("更多操作界面整理测试"));
+  const { within } = await import("@testing-library/react");
+  fireEvent.click(within(menu).getByRole("button", { name: "删除文章" }));
+  const confirmation = await screen.findByRole("dialog", { name: "确认操作" });
+  fireEvent.click(within(confirmation).getByRole("button", { name: "取消" }));
+  assert.equal((await repo.get(a.id))?.title, "界面整理测试");
+});
+
+test("完成阅读后仅在有到期词汇时提供复习入口", async () => {
+  const { default: ReaderPage } = await import("../src/pages/ReaderPage.tsx");
+  const article = await repo.create({
+    title: "完成后下一步",
+    subtitle: "",
+    content: "Reading finished.",
+  });
+  let reviewed = false,
+    returned = false;
+  render(
+    <ReaderPage
+      id={article.id}
+      onBack={() => {}}
+      onOpenSettings={() => {}}
+      onGoLibrary={() => {
+        returned = true;
+      }}
+      onGoReview={() => {
+        reviewed = true;
+      }}
+      dueCount={2}
+    />,
+  );
+  assert.equal(screen.queryByRole("button", { name: /开始复习/ }), null);
+  fireEvent.click(await screen.findByRole("button", { name: "标记完成" }));
+  fireEvent.click(await screen.findByRole("button", { name: "开始复习 · 2" }));
+  assert.equal(reviewed, true);
+  fireEvent.click(screen.getByRole("button", { name: "返回文章列表" }));
+  assert.equal(returned, true);
+  assert.equal((await repo.get(article.id))?.status, "learned");
 });

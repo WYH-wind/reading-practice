@@ -10,9 +10,6 @@ import {
   BookOpen,
   Library,
   Repeat2,
-  BookMarked,
-  CalendarDays,
-  ChartNoAxesCombined,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -35,18 +32,25 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 type View =
   | { name: "library" }
   | { name: "review" }
-  | { name: "reader"; id: string; focusNoteId?: string }
+  | {
+      name: "reader";
+      id: string;
+      focusNoteId?: string;
+      returnTo?: "library" | "review" | "vocab";
+    }
   | { name: "vocab" }
   | { name: "calendar" }
   | { name: "stats" }
   | { name: "settings" };
 const NAV = [
-  { key: "library", label: "文章库", icon: Library },
-  { key: "review", label: "每日复习", icon: Repeat2 },
-  { key: "vocab", label: "词汇库", icon: BookMarked },
-  { key: "calendar", label: "学习日历", icon: CalendarDays },
-  { key: "stats", label: "学习统计", icon: ChartNoAxesCombined },
+  { key: "library", label: "文章", icon: Library },
+  { key: "review", label: "学习", icon: Repeat2 },
   { key: "settings", label: "设置", icon: Settings },
+] as const;
+const LEARNING_TABS = [
+  { key: "review", label: "复习" },
+  { key: "vocab", label: "词汇" },
+  { key: "calendar", label: "记录" },
 ] as const;
 export default function App() {
   const [view, setView] = useState<View>({ name: "library" }),
@@ -183,8 +187,21 @@ export default function App() {
         {NAV.map((n) => (
           <button
             key={n.key}
-            className={"nav-item" + (view.name === n.key ? " active" : "")}
-            aria-current={view.name === n.key ? "page" : undefined}
+            className={
+              "nav-item" +
+              (view.name === n.key ||
+              (n.key === "review" &&
+                ["vocab", "calendar", "stats"].includes(view.name))
+                ? " active"
+                : "")
+            }
+            aria-current={
+              view.name === n.key ||
+              (n.key === "review" &&
+                ["vocab", "calendar", "stats"].includes(view.name))
+                ? "page"
+                : undefined
+            }
             title={n.label}
             onClick={() => go({ name: n.key })}
           >
@@ -209,6 +226,22 @@ export default function App() {
             </button>
           </div>
         )}
+        {["review", "vocab", "calendar", "stats"].includes(view.name) && (
+          <nav className="learning-tabs" aria-label="学习">
+            {LEARNING_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                className={
+                  "btn" + (view.name === tab.key ? " btn-primary" : "")
+                }
+                aria-current={view.name === tab.key ? "page" : undefined}
+                onClick={() => go({ name: tab.key })}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        )}
         <ErrorBoundary key={view.name}>
           <Suspense
             fallback={
@@ -222,6 +255,18 @@ export default function App() {
                 onOpen={(id) => go({ name: "reader", id })}
                 dueCount={dueCount}
                 onGoReview={() => go({ name: "review" })}
+                onReady={() => {
+                  const top = positions.current.get("library") ?? 0;
+                  const frame = requestAnimationFrame(() =>
+                    main.current?.scrollTo({ top }),
+                  );
+                  return () => cancelAnimationFrame(frame);
+                }}
+                onOpenSaved={(id) => {
+                  if (main.current)
+                    positions.current.set("library", main.current.scrollTop);
+                  setView({ name: "reader", id });
+                }}
               />
             )}
             {view.name === "reader" && (
@@ -229,28 +274,59 @@ export default function App() {
                 key={view.id}
                 id={view.id}
                 focusNoteId={view.focusNoteId}
-                onBack={() => go({ name: "library" })}
-                onNavigate={(id) => go({ name: "reader", id })}
+                onBack={() => go({ name: view.returnTo ?? "library" })}
+                backLabel={
+                  view.returnTo === "review"
+                    ? "返回复习"
+                    : view.returnTo === "vocab"
+                      ? "返回词汇"
+                      : "返回文章"
+                }
+                onNavigate={(id) =>
+                  go({ name: "reader", id, returnTo: view.returnTo })
+                }
                 onOpenSettings={() => go({ name: "settings" })}
+                onGoLibrary={() => go({ name: "library" })}
+                onGoReview={() => go({ name: "review" })}
+                dueCount={dueCount}
               />
             )}
             {view.name === "review" && (
               <ReviewPage
                 onOpenArticle={(id, note) =>
-                  go({ name: "reader", id, focusNoteId: note })
+                  go({
+                    name: "reader",
+                    id,
+                    focusNoteId: note,
+                    returnTo: "review",
+                  })
                 }
                 onReviewed={refreshDue}
+                onGoVocabulary={() => go({ name: "vocab" })}
               />
             )}
             {view.name === "vocab" && (
               <VocabularyPage
                 onOpenArticle={(id, note) =>
-                  go({ name: "reader", id, focusNoteId: note })
+                  go({
+                    name: "reader",
+                    id,
+                    focusNoteId: note,
+                    returnTo: "vocab",
+                  })
                 }
                 onGoLibrary={() => go({ name: "library" })}
               />
             )}
-            {view.name === "calendar" && <CalendarPage />}
+            {view.name === "calendar" && (
+              <>
+                <CalendarPage />
+                <details className="learning-details">
+                  <summary>更多统计</summary>
+                  <StatsPage />
+                </details>
+              </>
+            )}
             {view.name === "stats" && <StatsPage />}
             {view.name === "settings" && <SettingsPage />}
           </Suspense>

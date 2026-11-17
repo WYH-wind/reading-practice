@@ -37,9 +37,11 @@ function saved(): Session | null {
 export default function ReviewPage({
   onOpenArticle,
   onReviewed,
+  onGoVocabulary,
 }: {
   onOpenArticle: (articleId: string, noteId: string) => void;
   onReviewed: () => void;
+  onGoVocabulary?: () => void;
 }) {
   const [items, setItems] = useState<VocabularyItem[]>([]),
     [loading, setLoading] = useState(true),
@@ -304,6 +306,11 @@ export default function ReviewPage({
           <p className="muted">
             新词每日上限可在设置中调整。没有到期时，可以继续阅读。
           </p>
+          {!due.length && !Math.min(fresh.length, limit) && onGoVocabulary && (
+            <button className="btn" onClick={onGoVocabulary}>
+              查看词汇
+            </button>
+          )}
         </div>
       ) : !current ? (
         <div className="review-start surface-card">

@@ -36,7 +36,8 @@ import {
   readSnapshot,
   snapshotError,
   exportBackup,
-  restoreClientData,
+  restoreBackup,
+  captureClientData,
 } from "../lib/snapshots";
 import type { SnapshotInfo } from "../lib/snapshots";
 import type {
@@ -112,13 +113,13 @@ export default function SettingsPage() {
     try {
       const text = await fn();
       if (text) setStatus({ error: false, text });
-      await refresh();
     } catch (e) {
       setStatus({
         error: true,
         text: e instanceof Error ? e.message : String(e),
       });
     } finally {
+      await refresh().catch(() => {});
       setBusy(false);
     }
   }
@@ -140,15 +141,15 @@ export default function SettingsPage() {
   async function restore() {
     if (!preview) return;
     const p = preview;
+    // A restore attempt invalidates its preview, including after a partial failure.
+    // A retry must inspect current data again before creating another protection point.
+    setPreview(null);
     await run(async () => {
-      await manualSnapshot(repo, true);
-      const report = await repo.importAll(p.data, p.mode);
-      restoreClientData(p.data, p.mode);
+      const report = await restoreBackup(repo, p.data, p.mode);
       setAi(aiConfig());
       setTts(ttsConfig());
       setFont(Number(localStorage.getItem("reading-practice.font") ?? 18));
       setLine(Number(localStorage.getItem("reading-practice.line") ?? 1.8));
-      setPreview(null);
       return `恢复完成：新增 ${report.added} 条，更新 ${report.updated} 条，跳过 ${report.skipped} 条。恢复前快照已保留。`;
     });
   }
@@ -743,10 +744,64 @@ export default function SettingsPage() {
             </select>
           </label>
           <p className={preview.mode === "overwrite" ? "form-error" : "muted"}>
+            数据库和本机偏好、日历分步恢复，并非一个事务。恢复前须成功创建保护点；请先导出独立备份。
             {preview.mode === "overwrite"
-              ? "将替换当前全部学习资料。恢复前会创建保护点，失败时完整回滚。"
-              : "已有词条冲突时保留现有排程，并合并出处。"}
+              ? "数据库将替换当前资料。"
+              : "词条冲突按所选模式处理。"}
           </p>
+          <h3>本机数据与日历</h3>
+          <p className="muted">
+            {preview.data.clientData === undefined
+              ? "此旧备份不含本机数据；本机数据将保留。"
+              : preview.mode === "merge"
+                ? "仅导入本机不存在的键；同一个日历键中的记录不会逐条追加。"
+                : preview.mode === "newer"
+                  ? "备份包含的同名键整体替换，不比较日历记录时间；备份缺少的键保留。"
+                  : "当前允许恢复的本机键将清除，再写入备份中的键；空对象会清除这些键。"}
+            新旧日历键同时存在时优先读取新格式，不自动合并。
+          </p>
+          {preview.data.clientData !== undefined &&
+            (() => {
+              const current = captureClientData();
+              const incoming = preview.data.clientData;
+              const keys = [
+                ...new Set([...Object.keys(current), ...Object.keys(incoming)]),
+              ]
+                .filter((key) => key.startsWith("reading-practice.calendar."))
+                .sort();
+              return keys.length ? (
+                <ul>
+                  {keys.map((key) => {
+                    const hasCurrent = key in current,
+                      hasIncoming = key in incoming;
+                    const action =
+                      preview.mode === "merge"
+                        ? hasCurrent
+                          ? "保留当前"
+                          : "导入"
+                        : preview.mode === "newer"
+                          ? hasIncoming
+                            ? hasCurrent
+                              ? "整体替换"
+                              : "导入"
+                            : "保留当前"
+                          : hasIncoming
+                            ? hasCurrent
+                              ? "整体替换"
+                              : "导入"
+                            : "清除";
+                    return (
+                      <li key={key}>
+                        <code>{key}</code>：当前{hasCurrent ? "有" : "无"}，备份
+                        {hasIncoming ? "有" : "无"}；{action}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="muted">当前和备份均无日历键。</p>
+              );
+            })()}
           <p>
             预计新增 {preview.report.added} · 更新 {preview.report.updated} ·
             跳过 {preview.report.skipped}

@@ -3972,3 +3972,115 @@ select {
     padding: 16px;
   }
 }
+
+.article-export-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.article-export-options .btn {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.learning-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.5rem 0;
+}
+
+.learning-details {
+  margin: 1rem 1.5rem;
+}
+.learning-details > summary,
+.cal-diary > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.folder-group {
+  width: 100%;
+}
+.folder-group > summary {
+  cursor: pointer;
+}
+.library-filters {
+  position: relative;
+}
+.library-filters > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.library-filters > summary::-webkit-details-marker {
+  display: none;
+}
+.library-filter-controls {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  right: 0;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 30px #26382f18;
+}
+.sample-disclosure {
+  margin-top: 1rem;
+}
+.sample-disclosure > summary {
+  cursor: pointer;
+}
+.reader-more > summary {
+  display: block;
+}
+.reader-more .menu-surface button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+@media (max-width: 1000px) {
+  .folder-contents {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .folder-contents > .fs-item {
+    width: auto;
+    max-width: 210px;
+  }
+}
+
+@media (max-width: 600px) {
+  .article-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .article-row .row-open {
+    grid-column: 1 / -1;
+  }
+  .article-row .row-actions {
+    justify-self: end;
+  }
+}
+
+.reader-complete {
+  max-width: 70ch;
+  margin: 2rem auto;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.reader-complete p {
+  margin: 0 0 0.75rem;
+  color: var(--ink2);
+}
+.reader-complete .btn {
+  margin: 0 0.5rem 0.25rem 0;
+}

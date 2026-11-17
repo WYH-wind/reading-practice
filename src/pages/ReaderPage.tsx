@@ -1,5 +1,6 @@
 import {
   History,
+  Download,
   Pencil,
   Trash2,
   BookMarked,
@@ -22,7 +23,7 @@ import { repo } from "../db";
 import { fmtDate, fmtDateTime } from "../fmt";
 import { extractSentence, rangesForNote } from "../lib/anchor";
 import { parseBlocks, type ArticleBlock } from "../lib/html";
-import { saveTextFile } from "../lib/fileio";
+import { saveBinaryFile, saveTextFile } from "../lib/fileio";
 import SelectionToolbar from "../components/SelectionToolbar";
 import NoteComposer from "../components/NoteComposer";
 import NoteCard from "../components/NoteCard";
@@ -217,14 +218,22 @@ export default function ReaderPage({
   id,
   focusNoteId,
   onBack,
+  backLabel = "返回文章",
   onNavigate,
   onOpenSettings,
+  onGoLibrary,
+  onGoReview,
+  dueCount = 0,
 }: {
   id: string;
   focusNoteId?: string;
   onBack: () => void;
+  backLabel?: string;
   onNavigate?: (id: string) => void;
   onOpenSettings: () => void;
+  onGoLibrary?: () => void;
+  onGoReview?: () => void;
+  dueCount?: number;
 }) {
   const [article, setArticle] = useState<Article | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -284,6 +293,9 @@ export default function ReaderPage({
   const [linked, setLinked] = useState<string | null>(null); // 查看模式双向联动高亮
   const linkedRef = useRef<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
   const focusDone = useRef(false);
@@ -1150,6 +1162,45 @@ export default function ReaderPage({
     if (result === "saved") setError("");
   }
 
+  async function exportArticle(format: "md" | "docx" | "pdf" | "png") {
+    if (!article || exportBusy) return;
+    setExportBusy(true);
+    setExportError("");
+    try {
+      const base =
+        Array.from(article.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim())
+          .slice(0, 30)
+          .join("") || "文章";
+      const { articleMarkdown, articleDocx } =
+        await import("../lib/articleExport");
+      let result;
+      if (format === "md")
+        result = await saveTextFile(`${base}.md`, articleMarkdown(article));
+      else if (format === "docx")
+        result = await saveBinaryFile(
+          `${base}.docx`,
+          articleDocx(article),
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        );
+      else {
+        const { renderArticlePages } = await import("../lib/articleRaster");
+        const output = await renderArticlePages(article, format);
+        result = await saveBinaryFile(
+          `${base}.${output.extension}`,
+          output.bytes,
+          output.mime,
+        );
+      }
+      if (result === "saved") setExportOpen(false);
+    } catch (error) {
+      setExportError(
+        "导出失败：" + (error instanceof Error ? error.message : String(error)),
+      );
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   function renderBlock(b: ArticleBlock, i: number) {
     return createElement(b.tag, {
       className: "para" + (b.tag !== "p" ? " para-heading" : ""),
@@ -1240,7 +1291,7 @@ export default function ReaderPage({
     >
       <div className="reader-topbar">
         <button className="btn btn-ghost" onClick={onBack}>
-          ← 返回
+          ← {backLabel}
         </button>
         <span className="reader-navbtns">
           <button
@@ -1306,18 +1357,35 @@ export default function ReaderPage({
             </button>
           </>
         )}
-        <button
-          className="btn"
-          onClick={() => {
-            void repo
-              .listRevisions(id)
-              .then(setRevisions)
-              .catch((e) => setError(String(e)));
-          }}
-        >
-          <History size={16} />
-          历史
-        </button>
+        <details className="row-menu reader-more">
+          <summary className="btn">更多</summary>
+          <div className="menu-surface">
+            <button
+              className="btn"
+              type="button"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                setExportError("");
+                setExportOpen(true);
+              }}
+            >
+              <Download size={16} /> 导出文章
+            </button>
+            <button
+              className="btn"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                void repo
+                  .listRevisions(id)
+                  .then(setRevisions)
+                  .catch((e) => setError(String(e)));
+              }}
+            >
+              <History size={16} />
+              历史
+            </button>
+          </div>
+        </details>
         <button className="btn" onClick={startEdit} disabled={editing}>
           {editing ? (
             "编辑中"
@@ -1418,6 +1486,26 @@ export default function ReaderPage({
             >
               {blocks.map((b, i) => renderBlock(b, i))}
             </div>
+            {article.status === "learned" &&
+              (onGoLibrary || (dueCount > 0 && onGoReview)) && (
+                <section className="reader-complete" aria-label="阅读完成">
+                  <p>
+                    {dueCount > 0 && onGoReview
+                      ? "本篇已完成。接下来可以返回文章，或复习已收录的词汇。"
+                      : "本篇已完成。"}
+                  </p>
+                  {onGoLibrary && (
+                    <button className="btn" onClick={onGoLibrary}>
+                      返回文章列表
+                    </button>
+                  )}
+                  {dueCount > 0 && onGoReview && (
+                    <button className="btn btn-primary" onClick={onGoReview}>
+                      开始复习 · {dueCount}
+                    </button>
+                  )}
+                </section>
+              )}
           </div>
 
           {side !== "off" && (
@@ -1712,6 +1800,47 @@ export default function ReaderPage({
         />
       )}
       {hint && <div className="kbd-hint">{hint}</div>}
+      {exportOpen && (
+        <Dialog
+          title="导出文章"
+          onClose={() => setExportOpen(false)}
+          busy={exportBusy}
+        >
+          <p className="muted">
+            以 Markdown 导出文章标题、副标题和正文，不包含标注和笔记。
+          </p>
+          <div className="article-export-options">
+            <button
+              className="btn"
+              type="button"
+              disabled={exportBusy}
+              onClick={() => void exportArticle("md")}
+            >
+              Markdown · .md
+            </button>
+          </div>
+          {exportBusy && (
+            <p role="status" className="muted">
+              正在生成文件…
+            </p>
+          )}
+          {exportError && (
+            <p className="form-error" role="alert">
+              {exportError}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={exportBusy}
+              onClick={() => setExportOpen(false)}
+            >
+              关闭
+            </button>
+          </div>
+        </Dialog>
+      )}
       {revisions && (
         <Dialog title="文章修订历史" onClose={() => setRevisions(null)}>
           <p className="muted">恢复时会创建一个新修订，并重新定位所有标注。</p>

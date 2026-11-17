@@ -5,6 +5,7 @@ import { emptyData } from "../src/db/schema.ts";
 import {
   captureClientData,
   restoreClientData,
+  restoreBackup,
   exportBackup,
   manualSnapshot,
   maybeAutoSnapshot,
@@ -385,4 +386,224 @@ test("旧日记和倒计时可在统一日历记录中读取，保存后不重�
   );
   localStorage.setItem(ENTRIES_KEY, "invalid");
   assert.throws(() => loadCalendarEntries());
+});
+
+test("日历损坏数据与非法日期不会被视作空记录", async () => {
+  const { loadCalendarEntries, ENTRIES_KEY } =
+    await import("../src/lib/calendar.ts");
+  for (const value of [
+    JSON.stringify([
+      { id: "a", date: "2025-02-29", text: "x", countdown: false },
+    ]),
+    JSON.stringify([
+      { id: "a", date: "2024-02-29", text: "x", countdown: false },
+      { id: "a", date: "2024-03-01", text: "y", countdown: false },
+    ]),
+  ]) {
+    localStorage.setItem(ENTRIES_KEY, value);
+    assert.throws(() => loadCalendarEntries());
+    assert.equal(localStorage.getItem(ENTRIES_KEY), value);
+  }
+  localStorage.removeItem(ENTRIES_KEY);
+  localStorage.setItem("reading-practice.calendar.countdowns", "broken");
+  assert.throws(() => loadCalendarEntries());
+  assert.equal(
+    localStorage.getItem("reading-practice.calendar.countdowns"),
+    "broken",
+  );
+});
+
+test("客户端恢复写入及回滚都失败时明确报告部分成功", () => {
+  localStorage.setItem("reading-practice.font", "18");
+  const d = emptyData();
+  d.clientData = {
+    "reading-practice.font": "24",
+    "reading-practice.line": "2",
+  };
+  const proto = Object.getPrototypeOf(localStorage),
+    original = proto.setItem;
+  proto.setItem = function (k: string, v: string) {
+    if (
+      k === "reading-practice.line" ||
+      (k === "reading-practice.font" && v === "18")
+    )
+      throw new Error("fixture");
+    return original.call(this, k, v);
+  };
+  try {
+    assert.throws(
+      () => restoreClientData(d, "overwrite"),
+      /学习数据已恢复.*回滚也失败/,
+    );
+  } finally {
+    proto.setItem = original;
+  }
+});
+
+test("日历新旧键按三种模式恢复，重复导入保持一致", async () => {
+  const { ENTRIES_KEY, COUNTDOWNS_KEY, loadCalendarEntries } =
+    await import("../src/lib/calendar.ts");
+  const oldKey = "reading-practice.calendar.diary.2024-02-29";
+  const local = JSON.stringify([
+    { id: "local", date: "2024-02-29", text: "本机", countdown: false },
+  ]);
+  const incoming = JSON.stringify([
+    { id: "backup", date: "2024-03-01", text: "备份", countdown: true },
+  ]);
+  const data = emptyData();
+  data.clientData = { [ENTRIES_KEY]: incoming, [COUNTDOWNS_KEY]: "[]" };
+  for (const mode of ["merge", "newer", "overwrite"] as const) {
+    localStorage.clear();
+    localStorage.setItem(ENTRIES_KEY, local);
+    localStorage.setItem(oldKey, "旧日记");
+    restoreClientData(data, mode);
+    const first = captureClientData();
+    assert.equal(
+      localStorage.getItem(ENTRIES_KEY),
+      mode === "merge" ? local : incoming,
+    );
+    assert.equal(
+      localStorage.getItem(oldKey),
+      mode === "overwrite" ? null : "旧日记",
+    );
+    assert.equal(localStorage.getItem(COUNTDOWNS_KEY), "[]");
+    assert.equal(
+      loadCalendarEntries()[0].text,
+      mode === "merge" ? "本机" : "备份",
+    );
+    restoreClientData(data, mode);
+    assert.deepEqual(captureClientData(), first);
+  }
+});
+
+test("旧备份缺少客户端数据时保留本机，空对象仅在覆盖时清除", () => {
+  const key = "reading-practice.calendar.diary.2024-02-29";
+  const missing = emptyData();
+  localStorage.setItem(key, "保留");
+  restoreClientData(missing, "overwrite");
+  assert.equal(localStorage.getItem(key), "保留");
+  const empty = emptyData();
+  empty.clientData = {};
+  restoreClientData(empty, "newer");
+  assert.equal(localStorage.getItem(key), "保留");
+  restoreClientData(empty, "overwrite");
+  assert.equal(localStorage.getItem(key), null);
+});
+
+test("恢复失败时只回滚受影响的键，即使一项回滚失败仍尝试其他键", () => {
+  const first = "reading-practice.font",
+    second = "reading-practice.line",
+    untouched = "reading-practice.calendar.entries";
+  localStorage.setItem(first, "18");
+  localStorage.setItem(second, "1.8");
+  localStorage.setItem(untouched, "unaffected");
+  const backup = emptyData();
+  backup.clientData = { [first]: "24", [second]: "2" };
+  const proto = Object.getPrototypeOf(localStorage),
+    original = proto.setItem;
+  proto.setItem = function (key: string, value: string) {
+    if (
+      (key === second && value === "2") ||
+      (key === second && value === "1.8")
+    )
+      throw new Error("fixture");
+    return original.call(this, key, value);
+  };
+  try {
+    assert.throws(() => restoreClientData(backup, "newer"), /回滚也失败/);
+    assert.equal(localStorage.getItem(first), "18");
+    assert.equal(localStorage.getItem(untouched), "unaffected");
+  } finally {
+    proto.setItem = original;
+  }
+});
+
+test("保护点创建失败时不应执行数据恢复", async () => {
+  const repo = createMemoryRepo();
+  const article = await repo.create({
+    title: "原文",
+    subtitle: "",
+    content: "原内容",
+  });
+  const proto = Object.getPrototypeOf(localStorage),
+    original = proto.setItem;
+  proto.setItem = function (key: string, value: string) {
+    if (key === "reading-practice.restore-point")
+      throw new Error("fixture quota");
+    return original.call(this, key, value);
+  };
+  try {
+    const backup = emptyData();
+    backup.clientData = { "reading-practice.font": "30" };
+    await assert.rejects(
+      () => restoreBackup(repo, backup, "overwrite"),
+      /fixture quota/,
+    );
+    assert.equal((await repo.get(article.id))?.title, "原文");
+    assert.equal(localStorage.getItem("reading-practice.font"), null);
+  } finally {
+    proto.setItem = original;
+  }
+});
+
+test("数据库恢复失败时保留保护点且不写客户端数据", async () => {
+  const repo = createMemoryRepo();
+  await repo.create({ title: "恢复前", subtitle: "", content: "内容" });
+  localStorage.setItem("reading-practice.font", "18");
+  const backup = emptyData();
+  backup.clientData = { "reading-practice.font": "24" };
+  repo.importAll = async () => {
+    throw new Error("database fixture");
+  };
+  await assert.rejects(
+    () => restoreBackup(repo, backup, "overwrite"),
+    /database fixture/,
+  );
+  assert.equal(localStorage.getItem("reading-practice.font"), "18");
+  const point = JSON.parse(
+    localStorage.getItem("reading-practice.restore-point")!,
+  );
+  assert.equal(point.articles[0].title, "恢复前");
+  assert.equal(point.clientData["reading-practice.font"], "18");
+});
+
+test("客户端恢复失败时数据库已更新，保护点仍保存恢复前数据", async () => {
+  const repo = createMemoryRepo();
+  await repo.create({ title: "恢复前", subtitle: "", content: "内容" });
+  localStorage.setItem("reading-practice.font", "18");
+  const isolated = new Map<string, string>();
+  const other = createMemoryRepo({
+    getItem: (key) => isolated.get(key) ?? null,
+    setItem: (key, value) => {
+      isolated.set(key, value);
+    },
+  });
+  await other.create({ title: "备份文章", subtitle: "", content: "内容" });
+  const backup = await exportBackup(other);
+  backup.clientData = { "reading-practice.font": "24" };
+  const proto = Object.getPrototypeOf(localStorage),
+    original = proto.setItem;
+  proto.setItem = function (key: string, value: string) {
+    if (key === "reading-practice.font" && value === "24")
+      throw new Error("client fixture");
+    return original.call(this, key, value);
+  };
+  try {
+    await assert.rejects(
+      () => restoreBackup(repo, backup, "overwrite"),
+      /学习数据已恢复.*客户端数据已回滚/,
+    );
+    assert.equal(
+      (await repo.list({ query: "", sort: "date" }))[0].title,
+      "备份文章",
+    );
+    assert.equal(localStorage.getItem("reading-practice.font"), "18");
+    const point = JSON.parse(
+      localStorage.getItem("reading-practice.restore-point")!,
+    );
+    assert.equal(point.articles[0].title, "恢复前");
+    assert.equal(point.clientData["reading-practice.font"], "18");
+  } finally {
+    proto.setItem = original;
+  }
 });

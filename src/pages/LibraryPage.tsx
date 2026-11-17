@@ -8,7 +8,6 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
-  FolderInput,
 } from "lucide-react";
 import type { Article } from "../types";
 import type { Folder } from "../db/repo";
@@ -60,10 +59,14 @@ export default function LibraryPage({
   onOpen,
   dueCount,
   onGoReview,
+  onReady,
+  onOpenSaved,
 }: {
   onOpen: (id: string) => void;
   dueCount: number;
   onGoReview: () => void;
+  onReady?: () => void | (() => void);
+  onOpenSaved?: (id: string) => void;
 }) {
   const [prefs, setPrefs] = useState(saved),
     [articles, setArticles] = useState<Article[]>([]),
@@ -79,6 +82,7 @@ export default function LibraryPage({
     [folderName, setFolderName] = useState(""),
     [busy, setBusy] = useState(false),
     [checked, setChecked] = useState<string[]>([]),
+    [batchMode, setBatchMode] = useState(false),
     [limit, setLimit] = useState(100);
   const request = useRef(0),
     { confirm, dialog } = useConfirm();
@@ -107,6 +111,11 @@ export default function LibraryPage({
       window.removeEventListener("rp-data", load);
     };
   }, [load]);
+  const readyCallback = useRef(onReady);
+  readyCallback.current = onReady;
+  useEffect(() => {
+    if (!loading && !editor) return readyCallback.current?.();
+  }, [loading, editor]);
   useEffect(() => {
     localStorage.setItem("reading-practice.library", JSON.stringify(prefs));
     setLimit(100);
@@ -227,9 +236,10 @@ export default function LibraryPage({
         article={editor.article}
         folderId={currentFolder}
         onClose={() => setEditor(null)}
-        onSaved={async () => {
+        onSaved={async (id, readAfterSave) => {
           setEditor(null);
-          await load();
+          if (readAfterSave) (onOpenSaved ?? onOpen)(id);
+          else await load();
         }}
       />
     );
@@ -284,44 +294,48 @@ export default function LibraryPage({
       )}
       <div className="lib-layout">
         <aside className="folder-side" aria-label="文章文件夹">
-          <div className="fs-head">文件夹</div>
-          {folderButton("all", "全部文章", articles.length)}
-          {folderButton(
-            "none",
-            "未分类",
-            articles.filter((a) => !a.folderId).length,
-          )}
-          {folders.map((f) => (
-            <div className="folder-entry" key={f.id}>
+          <details className="folder-group" open>
+            <summary className="fs-head">文件夹</summary>
+            <div className="folder-contents">
+              {folderButton("all", "全部文章", articles.length)}
               {folderButton(
-                f.id,
-                f.name,
-                articles.filter((a) => a.folderId === f.id).length,
+                "none",
+                "未分类",
+                articles.filter((a) => !a.folderId).length,
               )}
+              {folders.map((f) => (
+                <div className="folder-entry" key={f.id}>
+                  {folderButton(
+                    f.id,
+                    f.name,
+                    articles.filter((a) => a.folderId === f.id).length,
+                  )}
+                  <button
+                    className="dict-icon"
+                    aria-label={"管理文件夹" + f.name}
+                    onClick={() => {
+                      setError("");
+                      setFolderEditor(f);
+                      setFolderName(f.name);
+                    }}
+                  >
+                    <MoreHorizontal size={15} />
+                  </button>
+                </div>
+              ))}
               <button
-                className="dict-icon"
-                aria-label={"管理文件夹" + f.name}
+                className="fs-add"
                 onClick={() => {
                   setError("");
-                  setFolderEditor(f);
-                  setFolderName(f.name);
+                  setFolderEditor(null);
+                  setFolderName("");
                 }}
               >
-                <MoreHorizontal size={15} />
+                <Plus size={14} />
+                新建文件夹
               </button>
             </div>
-          ))}
-          <button
-            className="fs-add"
-            onClick={() => {
-              setError("");
-              setFolderEditor(null);
-              setFolderName("");
-            }}
-          >
-            <Plus size={14} />
-            新建文件夹
-          </button>
+          </details>
         </aside>
         <div className="lib-main">
           <div className="library-tools">
@@ -334,36 +348,58 @@ export default function LibraryPage({
                 onChange={(e) => setPrefs({ ...prefs, query: e.target.value })}
               />
             </label>
-            <label className="sr-only" htmlFor="article-status">
-              文章状态
-            </label>
-            <select
-              id="article-status"
-              value={prefs.status}
-              onChange={(e) => setPrefs({ ...prefs, status: e.target.value })}
+            <details className="library-filters">
+              <summary className="btn">
+                筛选与排序
+                {prefs.status !== "all" || prefs.sort !== "date"
+                  ? " · 已调整"
+                  : ""}
+              </summary>
+              <div className="library-filter-controls">
+                <label className="sr-only" htmlFor="article-status">
+                  文章状态
+                </label>
+                <select
+                  id="article-status"
+                  value={prefs.status}
+                  onChange={(e) =>
+                    setPrefs({ ...prefs, status: e.target.value })
+                  }
+                >
+                  <option value="all">所有状态</option>
+                  <option value="new">未开始</option>
+                  <option value="learning">阅读中</option>
+                  <option value="learned">已完成</option>
+                </select>
+                <label className="sr-only" htmlFor="article-sort">
+                  文章排序
+                </label>
+                <select
+                  id="article-sort"
+                  value={prefs.sort}
+                  onChange={(e) =>
+                    setPrefs({
+                      ...prefs,
+                      sort: e.target.value as LibraryState["sort"],
+                    })
+                  }
+                >
+                  <option value="date">最近录入</option>
+                  <option value="recent">最近阅读</option>
+                  <option value="title">标题顺序</option>
+                </select>
+              </div>
+            </details>
+            <button
+              className="btn"
+              aria-pressed={batchMode}
+              onClick={() => {
+                setBatchMode(!batchMode);
+                setChecked([]);
+              }}
             >
-              <option value="all">所有状态</option>
-              <option value="new">未开始</option>
-              <option value="learning">阅读中</option>
-              <option value="learned">已完成</option>
-            </select>
-            <label className="sr-only" htmlFor="article-sort">
-              文章排序
-            </label>
-            <select
-              id="article-sort"
-              value={prefs.sort}
-              onChange={(e) =>
-                setPrefs({
-                  ...prefs,
-                  sort: e.target.value as LibraryState["sort"],
-                })
-              }
-            >
-              <option value="date">最近录入</option>
-              <option value="recent">最近阅读</option>
-              <option value="title">标题顺序</option>
-            </select>
+              {batchMode ? "完成批量管理" : "批量管理"}
+            </button>
             <span className="list-count">{filtered.length} 篇匹配</span>
           </div>
           {!!checked.length && (
@@ -402,14 +438,24 @@ export default function LibraryPage({
             <div className="empty">
               <BookOpen size={44} />
               <h2>从一篇值得细读的文章开始</h2>
-              <p>粘贴英文、导入文本，或先用两篇示例熟悉查词和标注。</p>
+              <p>新建文章，或导入已有文本。</p>
               <div className="empty-actions">
                 <button
                   className="btn btn-primary"
                   onClick={() => setEditor({ article: null })}
                 >
-                  粘贴文章
+                  新建文章
                 </button>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void importText()}
+                >
+                  导入文本
+                </button>
+              </div>
+              <details className="sample-disclosure">
+                <summary>体验示例文章</summary>
                 <button
                   className="btn"
                   disabled={busy}
@@ -420,9 +466,9 @@ export default function LibraryPage({
                     })
                   }
                 >
-                  载入示例
+                  载入两篇示例
                 </button>
-              </div>
+              </details>
             </div>
           ) : !filtered.length ? (
             <div className="empty">
@@ -450,18 +496,20 @@ export default function LibraryPage({
                     e.dataTransfer.effectAllowed = "move";
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    aria-label={"选择文章" + a.title}
-                    checked={checked.includes(a.id)}
-                    onChange={(e) =>
-                      setChecked((v) =>
-                        e.target.checked
-                          ? [...v, a.id]
-                          : v.filter((id) => id !== a.id),
-                      )
-                    }
-                  />
+                  {batchMode && (
+                    <input
+                      type="checkbox"
+                      aria-label={"选择文章" + a.title}
+                      checked={checked.includes(a.id)}
+                      onChange={(e) =>
+                        setChecked((v) =>
+                          e.target.checked
+                            ? [...v, a.id]
+                            : v.filter((id) => id !== a.id),
+                        )
+                      }
+                    />
+                  )}
                   <button className="row-open" onClick={() => onOpen(a.id)}>
                     <span className="row-title">{a.title}</span>
                     {a.subtitle && (
@@ -488,25 +536,40 @@ export default function LibraryPage({
                     >
                       <Pencil size={16} />
                     </button>
-                    <button
-                      className="dict-icon danger"
-                      aria-label={"删除文章" + a.title}
-                      onClick={() => void remove(a)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
                     <details className="row-menu">
-                      <summary aria-label={"归类文章" + a.title}>
-                        <FolderInput size={16} />
+                      <summary aria-label={"更多操作" + a.title}>
+                        <MoreHorizontal size={16} />
                       </summary>
                       <div className="menu-surface">
-                        <button onClick={() => void move([a.id], null)}>
+                        <button
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            void remove(a);
+                          }}
+                        >
+                          <Trash2 size={14} /> 删除文章
+                        </button>
+                        <button
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            void move([a.id], null);
+                          }}
+                        >
                           移入未分类
                         </button>
                         {folders.map((f) => (
                           <button
                             key={f.id}
-                            onClick={() => void move([a.id], f.id)}
+                            onClick={(event) => {
+                              event.currentTarget
+                                .closest("details")
+                                ?.removeAttribute("open");
+                              void move([a.id], f.id);
+                            }}
                           >
                             移入 {f.name}
                           </button>
