@@ -44,6 +44,7 @@ function article(r: Row, data: StoreData, noted?: Set<unknown>): Article {
     title: String(r.title),
     subtitle: String(r.subtitle),
     content: String(r.content),
+    kind: r.kind === "practice" ? "practice" : "article",
     status:
       r.status === "learned"
         ? "learned"
@@ -478,6 +479,7 @@ export function createStoreRepo(adapter: StoreAdapter): AppRepo {
             "无标题",
           subtitle: input.subtitle.trim(),
           content,
+          kind: input.kind ?? "article",
           status: "new",
           word_count: countWordsHtml(content),
           created_at: t,
@@ -542,6 +544,7 @@ export function createStoreRepo(adapter: StoreAdapter): AppRepo {
           title: input.title.trim() || paras[0]?.slice(0, 120) || "无标题",
           subtitle: input.subtitle.trim(),
           content,
+          kind: input.kind ?? a.kind,
           word_count: countWordsHtml(content),
           revision: Number(a.revision) + 1,
           updated_at: t,

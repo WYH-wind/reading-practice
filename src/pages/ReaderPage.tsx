@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import {
   History,
   Download,
@@ -14,15 +15,21 @@ import {
   createElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { Article, Note, NoteStyle } from "../types";
+import {
+  ARTICLE_KIND_LABEL,
+  type Article,
+  type Note,
+  type NoteStyle,
+} from "../types";
 import { repo } from "../db";
 import { fmtDate, fmtDateTime } from "../fmt";
 import { extractSentence, rangesForNote } from "../lib/anchor";
-import { parseBlocks, type ArticleBlock } from "../lib/html";
+import { isArticleHeading, parseBlocks, type ArticleBlock } from "../lib/html";
 import { saveBinaryFile, saveTextFile } from "../lib/fileio";
 import SelectionToolbar from "../components/SelectionToolbar";
 import NoteComposer from "../components/NoteComposer";
@@ -314,6 +321,9 @@ export default function ReaderPage({
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const scrollBeforeEditing = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const focusDone = useRef(false);
   const articleIdsRef = useRef<string[]>([]);
@@ -429,8 +439,32 @@ export default function ReaderPage({
     void loadVocabTerms(); // 新笔记可能收录新词，同步刷新熟悉词表
   }, [article, loadVocabTerms]);
 
+  useLayoutEffect(() => {
+    const reader = readerRef.current,
+      toolbar = toolbarRef.current;
+    if (!reader || !toolbar) return;
+    const measure = () => {
+      reader.style.setProperty(
+        "--reader-toolbar-height",
+        `${toolbar.offsetHeight}px`,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [article?.id, editing]);
+
+  useLayoutEffect(() => {
+    if (editing || scrollBeforeEditing.current === null) return;
+    const main = readerRef.current?.closest("main");
+    if (main) main.scrollTop = scrollBeforeEditing.current;
+    scrollBeforeEditing.current = null;
+  }, [editing]);
+
   useEffect(() => {
-    if (!article || focusNoteId) return;
+    if (!article?.readingPosition || focusNoteId) return;
     const frame = requestAnimationFrame(() =>
       bodyRef.current
         ?.querySelector<HTMLElement>(
@@ -450,6 +484,7 @@ export default function ReaderPage({
           folder?: string;
           query?: string;
           status?: string;
+          kind?: string;
           sort?: string;
         } = {};
         try {
@@ -466,7 +501,10 @@ export default function ReaderPage({
                 : a.folderId === context.folder)) &&
             (!context.status ||
               context.status === "all" ||
-              a.status === context.status),
+              a.status === context.status) &&
+            (!context.kind ||
+              context.kind === "all" ||
+              a.kind === context.kind),
         );
         if (context.query) {
           const q = context.query.toLowerCase();
@@ -1107,6 +1145,8 @@ export default function ReaderPage({
   }
 
   function startEdit() {
+    scrollBeforeEditing.current =
+      readerRef.current?.closest("main")?.scrollTop ?? null;
     setSel(null);
     setCard(null);
     setDict(null);
@@ -1232,7 +1272,7 @@ export default function ReaderPage({
 
   function renderBlock(b: ArticleBlock, i: number) {
     return createElement(b.tag, {
-      className: "para" + (b.tag !== "p" ? " para-heading" : ""),
+      className: "para" + (isArticleHeading(b.tag) ? " para-heading" : ""),
       "data-para": i,
       key: i,
       dangerouslySetInnerHTML: { __html: b.innerHtml },
@@ -1297,17 +1337,18 @@ export default function ReaderPage({
         key={article.id}
         article={article}
         onClose={() => setEditing(false)}
-        onSaved={async () => {
+        onSaved={async (_savedId, _readAfterSave, keepEditing) => {
           const updated = await repo.get(id);
           if (updated) setArticle(updated);
           await refreshNotes();
-          setEditing(false);
+          if (!keepEditing) setEditing(false);
         }}
       />
     );
 
   return (
     <div
+      ref={readerRef}
       className={
         "main-inner reader-inner" + (mode === "view" ? " focus-mode" : "")
       }
@@ -1318,7 +1359,40 @@ export default function ReaderPage({
         } as React.CSSProperties
       }
     >
-      <div className="reader-topbar">
+      <PageHeader
+        title={article.title}
+        subtitle={article.subtitle}
+        details={
+          <div className="reader-meta">
+            <span>{ARTICLE_KIND_LABEL[article.kind]}</span>
+            <span>{fmtDate(article.createdAt)} 录入</span>
+            {article.folderId && folderNames[article.folderId] && (
+              <span>{folderNames[article.folderId]}</span>
+            )}
+            <span className={"badge " + badgeCls}>{badgeLabel}</span>
+            <span>
+              {countCharactersHtml(article.content).toLocaleString()} 字 ·{" "}
+              {article.wordCount.toLocaleString()} 词
+            </span>
+            <button
+              className="meta-btn"
+              onClick={() => setSide("notes")}
+              title="在右侧栏查看本文笔记列表"
+            >
+              {anchoredNotes.length} 条笔记
+              {orphanNotes.length > 0
+                ? ` · ${orphanNotes.length} 条未定位`
+                : ""}
+            </button>
+          </div>
+        }
+      />
+      <div
+        className="workspace-dock workspace-dock-top reader-topbar"
+        ref={toolbarRef}
+        role="group"
+        aria-label="阅读工具"
+      >
         <button className="btn btn-ghost" onClick={onBack}>
           ← {backLabel}
         </button>
@@ -1342,7 +1416,9 @@ export default function ReaderPage({
             ›
           </button>
         </span>
-        <span className="reader-crumb">{article.title}</span>
+        <span className="reader-crumb" aria-hidden="true">
+          {article.title}
+        </span>
         <span className="spacer" />
         {!editing && (
           <>
@@ -1486,7 +1562,8 @@ export default function ReaderPage({
                     <button
                       key={i}
                       className={
-                        "pr-item" + (b.tag !== "p" ? " pr-heading" : "")
+                        "pr-item" +
+                        (isArticleHeading(b.tag) ? " pr-heading" : "")
                       }
                       onClick={() => scrollToPara(i)}
                       title={b.text.slice(0, 60) || "（空段落）"}
@@ -1501,35 +1578,6 @@ export default function ReaderPage({
             </aside>
           )}
           <div className="reader-body-col">
-            <div className="reader-head">
-              <div className="reader-info">
-                <h2 className="reader-title">{article.title}</h2>
-                {article.subtitle && (
-                  <div className="reader-subtitle">{article.subtitle}</div>
-                )}
-                <div className="reader-meta">
-                  <span>{fmtDate(article.createdAt)} 录入</span>
-                  {article.folderId && folderNames[article.folderId] && (
-                    <span>{folderNames[article.folderId]}</span>
-                  )}
-                  <span className={"badge " + badgeCls}>{badgeLabel}</span>
-                  <span>
-                    {countCharactersHtml(article.content).toLocaleString()} 字 ·{" "}
-                    {article.wordCount.toLocaleString()} 词
-                  </span>
-                  <button
-                    className="meta-btn"
-                    onClick={() => setSide("notes")}
-                    title="在右侧栏查看本文笔记列表"
-                  >
-                    {anchoredNotes.length} 条笔记
-                    {orphanNotes.length > 0
-                      ? ` · ${orphanNotes.length} 条未定位`
-                      : ""}
-                  </button>
-                </div>
-              </div>
-            </div>
             <div
               className="reader-body"
               ref={bodyRef}
@@ -1538,7 +1586,19 @@ export default function ReaderPage({
               onClick={handleBodyClick}
               onDoubleClick={handleBodyDoubleClick}
             >
-              {blocks.map((b, i) => renderBlock(b, i))}
+              {blocks.map((b, i) => {
+                if (!b.list) return renderBlock(b, i);
+                if (b.list.start !== i) return null;
+                let end = i + 1;
+                while (blocks[end]?.list === b.list) end++;
+                return createElement(
+                  b.list.tag,
+                  { className: "reader-list", key: i },
+                  blocks
+                    .slice(i, end)
+                    .map((item, offset) => renderBlock(item, i + offset)),
+                );
+              })}
             </div>
             {article.status === "learned" &&
               (onGoLibrary || (dueCount > 0 && onGoReview)) && (

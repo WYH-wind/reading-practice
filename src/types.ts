@@ -1,10 +1,16 @@
 export type ArticleStatus = "new" | "learning" | "learned"; // learning = 有笔记推导（设计方案 3）
+export type ArticleKind = "article" | "practice";
+export const ARTICLE_KIND_LABEL: Record<ArticleKind, string> = {
+  article: "文章",
+  practice: "练习",
+};
 
 export interface Article {
   id: string;
   title: string;
   subtitle: string;
   content: string;
+  kind: ArticleKind;
   status: ArticleStatus;
   wordCount: number;
   createdAt: string;

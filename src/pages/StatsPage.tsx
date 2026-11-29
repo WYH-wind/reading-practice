@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useCallback, useEffect, useState } from "react";
 import { BookOpen, BookMarked, CheckCheck, Repeat2 } from "lucide-react";
 import { repo } from "../db";
@@ -9,7 +10,11 @@ import {
   localDateKey,
   totalLearningDays,
 } from "../lib/activity";
-export default function StatsPage() {
+export default function StatsPage({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const [articles, setArticles] = useState<Article[]>([]),
     [vocab, setVocab] = useState<VocabularyItem[]>([]),
     [days, setDays] = useState<ActivityDay[]>([]),
@@ -67,15 +72,12 @@ export default function StatsPage() {
   const reviews = days.reduce((n, d) => n + d.reviews, 0),
     notes = days.reduce((n, d) => n + d.notes, 0);
   return (
-    <div className="main-inner">
-      <div className="page-head">
-        <div>
-          <h1 className="page-h2">学习统计</h1>
-          <p className="page-sub">
-            区分已积累的学习记录与当前资料，不把收集文章当成读完文章。
-          </p>
-        </div>
-      </div>
+    <div className={embedded ? "embedded-stats" : "main-inner"}>
+      <PageHeader
+        level={embedded ? "h2" : "h1"}
+        title="学习统计"
+        subtitle="区分已积累的学习记录与当前资料，不把收集文章当成读完文章。"
+      />
       {error && (
         <p className="inline-feedback error" role="alert">
           {error}

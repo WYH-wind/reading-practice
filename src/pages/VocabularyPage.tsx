@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookMarked,
@@ -121,24 +122,23 @@ export default function VocabularyPage({
   }
   return (
     <div className="main-inner">
-      <div className="page-head">
-        <div>
-          <h1 className="page-h2">词汇库</h1>
-          <p className="page-sub">
-            积累 {items.length} 个词语 · {dueCount} 个现在可复习
-          </p>
-        </div>
-        <span className="spacer" />
-        <label className="input">
-          <Search size={16} />
-          <input
-            aria-label="搜索词汇与释义"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索词汇与释义"
-          />
-        </label>
-      </div>
+      <PageHeader
+        title="词汇库"
+        subtitle={`积累 ${items.length} 个词语 · ${dueCount} 个现在可复习`}
+        actions={
+          <>
+            <label className="input">
+              <Search size={16} />
+              <input
+                aria-label="搜索词汇与释义"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索词汇与释义"
+              />
+            </label>
+          </>
+        }
+      />
       <div className="toolbar">
         <div className="seg" aria-label="词汇筛选">
           {[

@@ -28,6 +28,7 @@ export function sqliteAdapter(): StoreAdapter {
     "0003_fsrs_review.sql",
     "0004_folders.sql",
     "0005_reliable_learning.sql",
+    "0006_article_kind.sql",
   ])
     db.exec(
       readFileSync(

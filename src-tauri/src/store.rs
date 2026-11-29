@@ -105,6 +105,11 @@ async fn open_database(path: &Path) -> Result<SqlitePool, String> {
             "revision",
             include_str!("../migrations/0005_reliable_learning.sql"),
         ),
+        (
+            "articles",
+            "kind",
+            include_str!("../migrations/0006_article_kind.sql"),
+        ),
     ] {
         let present: i64 = sqlx::query_scalar(&format!(
             "SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name=?"
@@ -379,6 +384,7 @@ mod tests {
         let loaded = load(&upgraded).await.unwrap();
         assert_eq!(loaded.data["articles"][0]["title"], "Kept");
         assert_eq!(loaded.data["articles"][0]["revision"], 1);
+        assert_eq!(loaded.data["articles"][0]["kind"], "article");
         let backups = std::fs::read_dir(root.join("backups"))
             .unwrap()
             .collect::<Vec<_>>();

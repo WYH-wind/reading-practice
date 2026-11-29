@@ -30,7 +30,9 @@ function linesFor(
     const font = `${block.kind === "title" || block.kind === "heading" ? "600 " : ""}${size}px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`;
     context.font = font;
     const height = Math.round(size * 1.65);
-    const text = block.runs.map((run) => run.text).join("");
+    const marker = block.listMarker ?? (block.kind === "quote" ? ">" : "");
+    const text =
+      (marker ? marker + " " : "") + block.runs.map((run) => run.text).join("");
     const parts = text.split("\n");
     for (const part of parts) {
       const chars = Array.from(part);

@@ -192,6 +192,7 @@ export function normalizeBackup(input: unknown): StoreData {
             title: str(r, "title"),
             subtitle: str(r, "subtitle", ""),
             content,
+            kind: choice(r, "kind", ["article", "practice"], "article"),
             status: choice(r, "status", ["new", "learning", "learned"], "new"),
             word_count: countWordsHtml(content),
             learned_at: date(r, "learned_at", true),

@@ -1,7 +1,11 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 type HtmlNode = DefaultTreeAdapterTypes.Node;
-const BLOCK = /^(p|h[1-6])$/;
-const CONTAINER = /^(div|section|article|blockquote|li|ul|ol|main)$/;
+type HtmlElement = DefaultTreeAdapterTypes.Element;
+type ListTag = "ul" | "ol";
+const BLOCK = /^(p|h[1-6]|blockquote)$/;
+const CONTAINER = /^(div|section|article|li|main)$/;
+export const isArticleHeading = (tag: string) => /^h[1-6]$/.test(tag);
+const isList = (tag: string): tag is ListTag => tag === "ul" || tag === "ol";
 const DROP = new Set([
   "script",
   "style",
@@ -64,13 +68,58 @@ export function sanitizeArticleHtml(html: string): string {
     if (pending.trim()) blocks.push(`<p>${pending}</p>`);
     pending = "";
   };
+  function visitList(list: HtmlElement, tag: ListTag) {
+    let items: string[] = [];
+    const flushList = () => {
+      if (items.length) blocks.push(`<${tag}>${items.join("")}</${tag}>`);
+      items = [];
+    };
+    for (const item of list.childNodes) {
+      if (!("tagName" in item) || item.tagName !== "li") continue;
+      let body = "";
+      let emitted = false;
+      const flushItem = () => {
+        items.push(`<li>${body}</li>`);
+        body = "";
+        emitted = true;
+      };
+      for (const child of item.childNodes) {
+        if ("tagName" in child && isList(child.tagName)) {
+          if (body.trim()) flushItem();
+          flushList();
+          visitList(child, child.tagName);
+          emitted = true;
+        } else body += inline(child);
+      }
+      if (body.trim() || !emitted) flushItem();
+    }
+    flushList();
+  }
   function visit(n: HtmlNode): void {
     if (
       "tagName" in n &&
       (DROP.has(n.tagName) || n.namespaceURI !== "http://www.w3.org/1999/xhtml")
     )
       return;
-    if ("tagName" in n && BLOCK.test(n.tagName)) {
+    if ("tagName" in n && isList(n.tagName)) {
+      flush();
+      visitList(n, n.tagName);
+    } else if ("tagName" in n && n.tagName === "blockquote") {
+      flush();
+      const hasBlocks = n.childNodes.some(
+        (child) => "tagName" in child && BLOCK.test(child.tagName),
+      );
+      if (hasBlocks) {
+        for (const child of n.childNodes) {
+          const body = inline(child);
+          if (body.trim()) blocks.push(`<blockquote>${body}</blockquote>`);
+        }
+      } else {
+        blocks.push(
+          `<blockquote>${n.childNodes.map(inline).join("")}</blockquote>`,
+        );
+      }
+    } else if ("tagName" in n && BLOCK.test(n.tagName)) {
       flush();
       blocks.push(
         `<${n.tagName}>${children(n).map(inline).join("")}</${n.tagName}>`,
@@ -109,6 +158,7 @@ export interface ArticleBlock {
   tag: string;
   innerHtml: string;
   text: string;
+  list?: { tag: ListTag; start: number };
 }
 const blockCache = new Map<string, ArticleBlock[]>();
 let cachedChars = 0;
@@ -129,16 +179,23 @@ export function parseBlocks(content: string): ArticleBlock[] {
   return blocks;
 }
 function parseUncached(content: string): ArticleBlock[] {
-  return parseFragment(ensureArticleHtml(content))
-    .childNodes.filter(
-      (n): n is DefaultTreeAdapterTypes.Element =>
-        "tagName" in n && BLOCK.test(n.tagName),
-    )
-    .map((n) => ({
-      tag: n.tagName,
-      innerHtml: children(n).map(inline).join(""),
-      text: plain(n),
-    }));
+  const blocks: ArticleBlock[] = [];
+  const block = (n: HtmlElement): ArticleBlock => ({
+    tag: n.tagName,
+    innerHtml: children(n).map(inline).join(""),
+    text: plain(n),
+  });
+  for (const n of parseFragment(ensureArticleHtml(content)).childNodes) {
+    if (!("tagName" in n)) continue;
+    if (BLOCK.test(n.tagName)) blocks.push(block(n));
+    else if (isList(n.tagName)) {
+      const list = { tag: n.tagName, start: blocks.length };
+      for (const item of n.childNodes)
+        if ("tagName" in item && item.tagName === "li")
+          blocks.push({ ...block(item), list });
+    }
+  }
+  return blocks;
 }
 export function blockTexts(content: string): string[] {
   return parseBlocks(content).map((b) => b.text);

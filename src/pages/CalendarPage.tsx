@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityDay } from "../db/repo";
 import { repo } from "../db";
@@ -264,18 +265,20 @@ export default function CalendarPage() {
     <div className="main-inner">
       {leave.dialog}
       {deletion.dialog}
-      <h1 className="page-h2">学习日历</h1>
-      <p className="page-sub">
-        {loading ? (
-          "加载中…"
-        ) : (
-          <>
-            <span className="streak-badge">🔥 连续 {streak} 天</span>
-            <span className="cal-sub-sep">·</span>
-            本月新增 {monthArticleTotal} 篇
-          </>
-        )}
-      </p>
+      <PageHeader
+        title="学习日历"
+        subtitle={
+          loading ? (
+            "加载中…"
+          ) : (
+            <>
+              <span className="streak-badge">🔥 连续 {streak} 天</span>
+              <span className="cal-sub-sep">·</span>
+              本月新增 {monthArticleTotal} 篇
+            </>
+          )
+        }
+      />
 
       {error && <p className="form-error">{error}</p>}
       {storageError && (

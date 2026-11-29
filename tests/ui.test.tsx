@@ -213,7 +213,7 @@ test("[UI-05] 放弃草稿会清除草稿且保留已保存正文", async () => 
     target: { value: "discard me" },
   });
   await waitFor(() => assert.equal(loadDraft(a.id)?.title, "discard me"));
-  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   fireEvent.click(await screen.findByRole("button", { name: "放弃草稿" }));
   await waitFor(() => assert.equal(closed, true));
   assert.equal(loadDraft(a.id), null);
@@ -547,7 +547,6 @@ test("从词汇出处打开文章后返回词汇，而非文章库", async () =>
   try {
     const { default: App } = await import("../src/App.tsx");
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "学习" }));
     fireEvent.click(await screen.findByRole("button", { name: "词汇" }));
     fireEvent.click(
       await screen.findByRole("button", { name: /^navigationfixture/ }),
@@ -631,6 +630,54 @@ test("文章列表保存并阅读后直接打开刚才保存的文章", async ()
     cleanup();
     dom.window.HTMLElement.prototype.scrollTo = oldScroll;
   }
+});
+test("新建后继续编辑，快捷键保存到同一条练习并保留新草稿的身份", async () => {
+  const { saveDraft, loadDraft } = await import("../src/lib/drafts.ts");
+  saveDraft({
+    articleId: null,
+    baseRevision: 1,
+    title: "连续编辑练习",
+    subtitle: "",
+    content: "<p>正文</p>",
+    updatedAt: new Date().toISOString(),
+  });
+  const saved: Array<{ id: string; stay: boolean }> = [];
+  render(
+    <ArticleEditor
+      article={null}
+      onClose={() => assert.fail("普通保存应留在编辑器")}
+      onSaved={(id, _read, stay) => {
+        saved.push({ id, stay });
+      }}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("类型"), {
+    target: { value: "practice" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存文章" }));
+  await screen.findByRole("heading", { name: "编辑文章" });
+  const id = saved[0].id;
+  assert.equal(saved[0].stay, true);
+  assert.equal(loadDraft(null), null);
+  fireEvent.change(screen.getByLabelText("标题"), {
+    target: { value: "连续编辑练习更新" },
+  });
+  await waitFor(() => assert.equal(loadDraft(id)?.baseRevision, 1));
+  fireEvent.change(screen.getByLabelText("标题"), {
+    target: { value: "连续编辑练习" },
+  });
+  await waitFor(() => assert.equal(loadDraft(id), null));
+  fireEvent.change(screen.getByLabelText("标题"), {
+    target: { value: "连续编辑练习更新" },
+  });
+  fireEvent.keyDown(document, { key: "s", metaKey: true });
+  await waitFor(() => assert.equal(saved.length, 2));
+  assert.deepEqual(saved[1], { id, stay: true });
+  const article = (await repo.get(id))!;
+  assert.equal(article.title, "连续编辑练习更新");
+  assert.equal(article.kind, "practice");
+  assert.equal(article.revision, 2);
+  assert.equal(loadDraft(id), null);
 });
 
 test("文章库按需展开筛选、批量管理和文件夹", async () => {

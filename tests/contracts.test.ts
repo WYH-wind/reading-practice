@@ -58,6 +58,32 @@ for (const [name, create] of repoFactories) {
     assert.equal((await r.get(article.id))!.title, article.title);
     assert.equal((await r.listRevisions(article.id)).length, 0);
   });
+  test(`${name} 练习类型与列表格式一起保存和恢复，标注仍按原段落定位`, async () => {
+    const r = create();
+    const { article, note } = await fixture(r);
+    assert.equal(article.kind, "article");
+    await r.update(article.id, {
+      ...article,
+      kind: "practice",
+      content:
+        "<ul><li><strong>hello</strong> world</li></ul><blockquote>Second paragraph.</blockquote>",
+      expectedRevision: article.revision,
+    });
+    const restored = create();
+    await restored.importAll(await r.exportAll(), "overwrite");
+    const result = (await restored.get(article.id))!;
+    assert.equal(result.kind, "practice");
+    assert.match(
+      result.content,
+      /^<ul><li><strong>hello<\/strong> world<\/li><\/ul><blockquote>/,
+    );
+    const annotation = (await restored.listByArticle(article.id)).find(
+      (n) => n.id === note.id,
+    )!;
+    assert.equal(annotation.anchorStatus, "anchored");
+    assert.equal(annotation.paragraphIndex, 0);
+    assert.equal(annotation.startOffset, 0);
+  });
   test(`${name} [ART-03] 同修订并发保存只接受一次，失败后队列仍可用`, async () => {
     const r = create(),
       { article } = await fixture(r);

@@ -1,4 +1,4 @@
-import type { Article, Note, NoteStyle } from "../types";
+import type { Article, ArticleKind, Note, NoteStyle } from "../types";
 
 /** 词汇状态（设计方案 3）：复习中 / 已掌握 / 不再收录 */
 export type VocabStatus = "learning" | "mastered" | "ignored";
@@ -14,6 +14,7 @@ export interface ArticleRepo {
     title: string;
     subtitle: string;
     content: string;
+    kind?: ArticleKind;
     folderId?: string | null;
   }): Promise<Article>;
   update(
@@ -22,6 +23,7 @@ export interface ArticleRepo {
       title: string;
       subtitle: string;
       content: string;
+      kind?: ArticleKind;
       expectedRevision?: number;
     },
   ): Promise<void>;

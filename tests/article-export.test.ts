@@ -47,6 +47,13 @@ test("Word 包含可读取的中文正文与样式，ZIP 包能正确解压", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("Markdown 保留项目符号、编号列表和多行引用", () => {
+  const content =
+    "<ul><li>要点</li></ul><ol><li>第一步</li><li>第二步</li></ol><blockquote>引文<br>续行</blockquote>";
+  const md = articleMarkdown({ title: "提纲", subtitle: "", content });
+  assert.match(md, /- 要点\n\n1\. 第一步\n\n2\. 第二步/);
+  assert.match(md, /> 引文 {2}\n> 续行/);
+});
 test("多页 PDF 交叉引用指向每个对象", () => {
   const bytes = pdfFromJpegs(
     [

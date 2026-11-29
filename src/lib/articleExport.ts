@@ -1,12 +1,13 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import type { Article } from "../types";
-import { parseBlocks } from "./html";
+import { isArticleHeading, parseBlocks } from "./html";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Style = { bold?: boolean; italic?: boolean; underline?: boolean };
 type Run = Style & { text: string };
 export type ExportBlock = {
-  kind: "title" | "subtitle" | "heading" | "paragraph";
+  kind: "title" | "subtitle" | "heading" | "paragraph" | "quote";
+  listMarker?: string;
   runs: Run[];
 };
 
@@ -35,9 +36,18 @@ export function articleBlocks(
   ];
   if (article.subtitle.trim())
     result.push({ kind: "subtitle", runs: [{ text: article.subtitle }] });
-  for (const block of parseBlocks(article.content))
+  for (const [i, block] of parseBlocks(article.content).entries())
     result.push({
-      kind: block.tag === "p" ? "paragraph" : "heading",
+      kind: isArticleHeading(block.tag)
+        ? "heading"
+        : block.tag === "blockquote"
+          ? "quote"
+          : "paragraph",
+      listMarker: block.list
+        ? block.list.tag === "ol"
+          ? `${i - block.list.start + 1}.`
+          : "-"
+        : undefined,
       runs: inlineRuns(parseFragment(block.innerHtml).childNodes),
     });
   return result;
@@ -59,14 +69,18 @@ export function articleMarkdown(
             return value;
           })
           .join("");
+        if (block.listMarker) {
+          const indent = " ".repeat(block.listMarker.length + 1);
+          return `${block.listMarker} ${text.replaceAll("\n", "\n" + indent)}`;
+        }
+        if (block.kind === "quote" || block.kind === "subtitle")
+          return "> " + text.replaceAll("\n", "\n> ");
         return (
           (block.kind === "title"
             ? "# "
             : block.kind === "heading"
               ? "## "
-              : block.kind === "subtitle"
-                ? "> "
-                : "") + text
+              : "") + text
         );
       })
       .join("\n\n") + "\n"
@@ -168,7 +182,11 @@ export function articleDocx(
     .map((block) => {
       const size =
         block.kind === "title" ? 36 : block.kind === "heading" ? 28 : 24;
-      const runs = block.runs
+      const runs = (
+        block.listMarker
+          ? [{ text: block.listMarker + " " }, ...block.runs]
+          : block.runs
+      )
         .flatMap((run) =>
           run.text
             .split("\n")

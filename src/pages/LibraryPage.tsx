@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -10,7 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { Article } from "../types";
+import { ARTICLE_KIND_LABEL, type Article, type ArticleKind } from "../types";
 import type { Folder } from "../db/repo";
 import { repo } from "../db";
 import { fmtDate } from "../fmt";
@@ -42,6 +43,7 @@ interface LibraryState {
   sort: "date" | "title" | "recent";
   folder: string;
   status: string;
+  kind: "all" | ArticleKind;
 }
 function saved(): LibraryState {
   try {
@@ -50,10 +52,17 @@ function saved(): LibraryState {
       sort: "date",
       folder: "all",
       status: "all",
+      kind: "all",
       ...JSON.parse(localStorage.getItem("reading-practice.library") ?? "{}"),
     };
   } catch {
-    return { query: "", sort: "date", folder: "all", status: "all" };
+    return {
+      query: "",
+      sort: "date",
+      folder: "all",
+      status: "all",
+      kind: "all",
+    };
   }
 }
 export default function LibraryPage({
@@ -149,6 +158,7 @@ export default function LibraryPage({
                 ? a.folderId === null
                 : a.folderId === prefs.folder)) &&
             (prefs.status === "all" || a.status === prefs.status) &&
+            (prefs.kind === "all" || a.kind === prefs.kind) &&
             (!prefs.query.trim() ||
               search.get(a.id)?.includes(prefs.query.trim().toLowerCase())),
         )
@@ -162,7 +172,12 @@ export default function LibraryPage({
     [articles, prefs, search],
   );
   const continued = [...articles]
-    .filter((a) => a.lastOpenedAt && a.status !== "learned")
+    .filter(
+      (a) =>
+        a.lastOpenedAt &&
+        a.status !== "learned" &&
+        (prefs.kind === "all" || a.kind === prefs.kind),
+    )
     .sort((a, b) =>
       (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""),
     )[0];
@@ -238,7 +253,8 @@ export default function LibraryPage({
         article={editor.article}
         folderId={currentFolder}
         onClose={() => setEditor(null)}
-        onSaved={async (id, readAfterSave) => {
+        onSaved={async (id, readAfterSave, keepEditing) => {
+          if (keepEditing) return;
           setEditor(null);
           if (readAfterSave) (onOpenSaved ?? onOpen)(id);
           else await load();
@@ -247,30 +263,29 @@ export default function LibraryPage({
     );
   return (
     <div className="main-inner">
-      <div className="page-head">
-        <div>
-          <h1 className="page-h2">文章库</h1>
-          <p className="page-sub">
-            {articles.length} 篇文章，留一点时间给深入阅读。
-          </p>
-        </div>
-        <span className="spacer" />
-        <button
-          className="btn"
-          disabled={busy}
-          onClick={() => void importText()}
-        >
-          <Upload size={16} />
-          导入文本
-        </button>
-        <button
-          className="btn btn-primary"
-          onClick={() => setEditor({ article: null })}
-        >
-          <Plus size={17} />
-          新建文章
-        </button>
-      </div>
+      <PageHeader
+        title="文章库"
+        subtitle={`${articles.length} 篇文章，留一点时间给深入阅读。`}
+        actions={
+          <>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => void importText()}
+            >
+              <Upload size={16} />
+              导入文本
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={() => setEditor({ article: null })}
+            >
+              <Plus size={17} />
+              新建文章
+            </button>
+          </>
+        }
+      />
       {error && folderEditor === undefined && (
         <div className="inline-feedback error" role="alert">
           {error}
@@ -364,11 +379,30 @@ export default function LibraryPage({
             <details className="library-filters">
               <summary className="btn">
                 筛选与排序
-                {prefs.status !== "all" || prefs.sort !== "date"
+                {prefs.status !== "all" ||
+                prefs.sort !== "date" ||
+                prefs.kind !== "all"
                   ? " · 已调整"
                   : ""}
               </summary>
               <div className="library-filter-controls">
+                <label className="sr-only" htmlFor="article-kind">
+                  文章类型
+                </label>
+                <select
+                  id="article-kind"
+                  value={prefs.kind}
+                  onChange={(e) =>
+                    setPrefs({
+                      ...prefs,
+                      kind: e.target.value as LibraryState["kind"],
+                    })
+                  }
+                >
+                  <option value="all">所有类型</option>
+                  <option value="article">文章</option>
+                  <option value="practice">练习</option>
+                </select>
                 <label className="sr-only" htmlFor="article-status">
                   文章状态
                 </label>
@@ -503,7 +537,9 @@ export default function LibraryPage({
               <p>调整筛选条件，或在当前文件夹新建文章。</p>
               <button
                 className="btn"
-                onClick={() => setPrefs({ ...prefs, query: "", status: "all" })}
+                onClick={() =>
+                  setPrefs({ ...prefs, query: "", status: "all", kind: "all" })
+                }
               >
                 清除筛选
               </button>
@@ -544,8 +580,8 @@ export default function LibraryPage({
                       <span className="row-subtitle">{a.subtitle}</span>
                     )}
                     <span className="row-meta">
-                      {fmtDate(a.createdAt)} 录入 ·{" "}
-                      {countCharactersHtml(a.content).toLocaleString()} 字 ·{" "}
+                      {ARTICLE_KIND_LABEL[a.kind]} · {fmtDate(a.createdAt)} 录入
+                      · {countCharactersHtml(a.content).toLocaleString()} 字 ·{" "}
                       {a.wordCount.toLocaleString()} 词
                       {a.folderId &&
                         folders.find((f) => f.id === a.folderId) && (

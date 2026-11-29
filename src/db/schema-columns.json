@@ -12,6 +12,7 @@
     "title",
     "subtitle",
     "content",
+    "kind",
     "status",
     "word_count",
     "created_at",

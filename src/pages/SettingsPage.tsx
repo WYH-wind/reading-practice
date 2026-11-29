@@ -1,3 +1,4 @@
+import PageHeader from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import {
   Download,
@@ -155,12 +156,10 @@ export default function SettingsPage() {
   }
   return (
     <div className="main-inner settings-page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-h2">设置</h1>
-          <p className="page-sub">按你的阅读习惯调整，资料始终保存在本机。</p>
-        </div>
-      </div>
+      <PageHeader
+        title="设置"
+        subtitle="按你的阅读习惯调整，资料始终保存在本机。"
+      />
       <div className="settings-layout">
         <div className="settings-tabs" role="navigation" aria-label="设置分类">
           {SECTIONS.map(([key, label, Icon]) => (
